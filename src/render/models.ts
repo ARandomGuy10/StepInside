@@ -505,6 +505,49 @@ const wallShelf: Builder = (k, [w, , d], color) => {
   k.cyl(0.035, 0.05, 0.14, 0.02, 0.1, 0, mat('#e8dcc0', { roughness: 0.35 }));
 };
 
+/**
+ * An upright arcade cabinet: a tall body in the piece's colour, a glowing
+ * marquee on top, a screen leaning back, and a control deck with a stick and
+ * buttons jutting out at waist height. Every part scales with the box.
+ */
+const arcade: Builder = (k, [w, h, d], color) => {
+  const body = mat(color, { roughness: 0.45 });
+  const trim = mat(darker(color, 0.45), { roughness: 0.5 });
+  const deckY = h * 0.52; // top of the control deck
+  const front = -d / 2;
+  // The base, set back from the deck, with a coin door.
+  const baseD = d * 0.78;
+  k.box(w, deckY - 0.06, baseD, 0, (deckY - 0.06) / 2, d / 2 - baseD / 2, body, 0.01);
+  const doorZ = d / 2 - baseD - 0.004;
+  k.box(w * 0.42, h * 0.16, 0.012, 0, h * 0.24, doorZ, BLACK(), 0.004);
+  for (const sx of [-1, 1]) k.box(w * 0.07, h * 0.035, 0.01, sx * w * 0.09, h * 0.27, doorZ - 0.006, mat('#ff8a1f', { roughness: 0.4, emissive: '#a34a00' }));
+  // The control deck, sloping gently towards the player.
+  const deck = k.box(w, 0.06, d * 0.34, 0, deckY - 0.03, front + d * 0.17, trim, 0.01);
+  deck.rotation.x = -0.12;
+  const panelY = deckY + 0.005;
+  const panelZ = front + d * 0.17;
+  k.cyl(0.012, 0.012, 0.09, -w * 0.25, panelY + 0.045, panelZ, BLACK(), 10);
+  k.ball(0.028, -w * 0.25, panelY + 0.1, panelZ, mat('#d62828', { roughness: 0.3 }));
+  ['#ffd23f', '#3bceac', '#ee4266', '#540d6e', '#0ead69', '#3a86ff'].forEach((c, i) => {
+    const x = w * (0.02 + (i % 3) * 0.12);
+    const z = panelZ + (i < 3 ? -0.04 : 0.04);
+    k.cyl(0.022, 0.022, 0.018, x, panelY + 0.009, z, mat(c, { roughness: 0.3 }), 14);
+  });
+  // The upper body, set back behind the deck, with the screen leaning back.
+  const upD = d * 0.62;
+  const upZ = d / 2 - upD / 2;
+  const marqueeH = h * 0.1;
+  const upH = h - deckY - marqueeH;
+  k.box(w, upH, upD, 0, deckY + upH / 2, upZ, body, 0.01);
+  const screen = k.box(w * 0.8, upH * 0.78, 0.02, 0, deckY + upH * 0.5, upZ - upD / 2 - 0.005, mat('#0b1a2a', { roughness: 0.1, metalness: 0.2, emissive: '#1d4e89' }), 0.01);
+  screen.rotation.x = 0.1;
+  // The lit marquee, overhanging the screen a little.
+  k.box(w, marqueeH, upD + 0.06, 0, h - marqueeH / 2, upZ - 0.03, trim, 0.01);
+  k.box(w * 0.9, marqueeH * 0.72, 0.01, 0, h - marqueeH / 2, upZ - upD / 2 - 0.065, mat('#fff1c1', { roughness: 0.4, emissive: '#ff9f1c' }));
+  // Bright edging down both sides.
+  for (const sx of [-1, 1]) k.box(0.012, h * 0.98, 0.012, sx * (w / 2 + 0.002), h * 0.49, front + d * 0.36, mat(lighter(color, 0.4), { roughness: 0.3 }));
+};
+
 const random = (i: number): number => Math.abs(Math.sin(i * 12.9898) * 43758.5453) % 1;
 
 /**
@@ -1320,6 +1363,7 @@ const builders: Record<string, Builder> = {
   'painting-4': painting(4, 0.02),
   'wall-mirror': wallMirror,
   'wall-shelf': wallShelf,
+  arcade,
   'floor-plant': floorPlant,
   'table-plant': tablePlant,
   tree,

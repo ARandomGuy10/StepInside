@@ -966,7 +966,7 @@ function start(home: HomeEntry, scenes: readonly Scene[]): void {
   }
 
   // In Furnish, the selected piece carries a few buttons just below it on the plan:
-  // turn either way, make a copy, take it out. The panel has the same and more.
+  // turn either way, change its size, make a copy, take it out. The panel has the same and more.
   const pieceTools = document.createElement('div');
   pieceTools.id = 'piece-tools';
   pieceTools.hidden = true;
@@ -988,6 +988,13 @@ function start(home: HomeEntry, scenes: readonly Scene[]): void {
     pieceButton('turn-left', 'Turn 15° anticlockwise', () => panel.actions.turn(-15)),
     pieceButton('turn-right', 'Turn 15° clockwise', () => panel.actions.turn(15)),
   ];
+  pieceButton('ruler', 'Change its size', () => {
+    // The size boxes live in the panel; bring them into view and start on the width.
+    const box = document.getElementById('size-w') as HTMLInputElement;
+    box.closest('section')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    box.focus();
+    box.select();
+  });
   pieceButton('copy', 'Add another one like it', () => copySelected());
   pieceButton('remove', 'Take it out', () => panel.actions.takeOut());
   document.body.append(pieceTools);

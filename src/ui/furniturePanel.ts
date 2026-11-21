@@ -92,6 +92,8 @@ export class FurniturePanel {
   private wallMaterial: string | undefined;
   private readonly thumbs = new Thumbnails();
   private catalogueUnits: Units | null = null;
+  /** The units the size boxes were last filled in. */
+  private sizeUnits: Units = 'cm';
   private drawingKey = '';
 
   constructor(readonly actions: PanelActions) {
@@ -155,11 +157,13 @@ export class FurniturePanel {
       if (chosen) void chosen.text().then((text) => actions.load(text));
     });
 
-    // The size boxes show centimetres; the scene file stores metres.
+    // The size boxes show inches when the home is in feet, centimetres
+    // otherwise; the scene file stores metres.
     const sizeBoxes = ['size-w', 'size-h', 'size-d'].map((id) => byId<HTMLInputElement>(id));
     for (const box of sizeBoxes) {
       box.addEventListener('change', () => {
-        const [w, h, d] = sizeBoxes.map((b) => Number(b.value) / 100);
+        const per = boxUnit(this.sizeUnits).metres;
+        const [w, h, d] = sizeBoxes.map((b) => Number(b.value) * per);
         actions.resize([w, h, d]);
       });
       box.addEventListener('keydown', (e) => {
@@ -409,14 +413,20 @@ export class FurniturePanel {
     const movable = !!selected && !selected.fixed;
     byId('selected-actions').hidden = !movable;
     byId('selected-size').hidden = !movable;
+    const onWall = selected?.mount === 'wall';
     if (selected) {
+      this.sizeUnits = state.units;
+      const unit = boxUnit(state.units);
+      byId('size-unit').textContent = unit.label;
+      // A painting's depth is only how far it stands off the wall.
+      byId('size-d-label').textContent = onWall ? 'Thick' : 'Deep';
       // Scene order is width, height, depth. Leave a box alone while it is typed in.
       ['size-w', 'size-h', 'size-d'].forEach((id, i) => {
         const box = byId<HTMLInputElement>(id);
-        if (document.activeElement !== box) box.value = String(Math.round(selected.size[i] * 1000) / 10);
+        box.step = unit.step;
+        if (document.activeElement !== box) box.value = String(Math.round((selected.size[i] / unit.metres) * 10) / 10);
       });
     }
-    const onWall = selected?.mount === 'wall';
     for (const id of ['btn-turn-left', 'btn-turn-right', 'btn-turn-90']) byId(id).hidden = onWall;
     for (const id of ['btn-raise', 'btn-lower']) byId(id).hidden = !onWall;
 
@@ -560,4 +570,9 @@ function drawSwatch(tile: HTMLCanvasElement, surface: ReturnType<typeof floorSur
   } catch {
     // An image that is not ready yet: the plain colour stays.
   }
+}
+
+/** What the size boxes count in: inches for a home in feet, centimetres otherwise. */
+function boxUnit(units: Units): { label: string; metres: number; step: string } {
+  return units === 'ft' ? { label: 'in', metres: 0.0254, step: '0.5' } : { label: 'cm', metres: 0.01, step: '1' };
 }

@@ -61,13 +61,11 @@
         <section>
           <h2>Selected</h2>
           <p id="selected-name" class="muted">Click a piece to select it, then drag it along the floor.</p>
-          <p id="selected-fit" hidden></p>
-          <div id="selected-drawing" hidden></div>
           <div id="selected-size" hidden>
-            <label title="Side to side, in centimetres"><span>Wide</span><input type="number" id="size-w" min="1" max="1000" step="1" /></label>
-            <label title="Front to back, in centimetres"><span>Deep</span><input type="number" id="size-d" min="1" max="1000" step="1" /></label>
-            <label title="Floor to top, in centimetres"><span>High</span><input type="number" id="size-h" min="1" max="1000" step="1" /></label>
-            <span class="unit">cm</span>
+            <label title="Side to side"><span>Wide</span><input type="number" id="size-w" min="0.5" max="1000" step="1" /></label>
+            <label title="Bottom to top"><span>High</span><input type="number" id="size-h" min="0.5" max="1000" step="1" /></label>
+            <label title="Front to back"><span id="size-d-label">Deep</span><input type="number" id="size-d" min="0.5" max="1000" step="1" /></label>
+            <span class="unit" id="size-unit">cm</span>
           </div>
           <div id="selected-actions" class="row" hidden>
             <button id="btn-turn-left" title="Turn 15° anticlockwise (Shift+R)" data-icon="turn-left">15°</button>
@@ -78,6 +76,8 @@
             <button id="btn-save-piece" title="Keep this piece, with its size and colour, to use again in any room" data-icon="star">Keep</button>
             <button id="btn-take-out" class="quiet" title="Take this piece out of the home (Delete)" data-icon="remove">Take out</button>
           </div>
+          <p id="selected-fit" hidden></p>
+          <div id="selected-drawing" hidden></div>
         </section>
 
         <section>

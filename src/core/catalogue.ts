@@ -57,6 +57,7 @@ export const CATALOGUE: readonly CatalogueItem[] = [
     { key: 'vase', name: 'Vase', model: 'vase', size: [0.2, 0.5, 0.2], color: '#c7b299' },
     { key: 'books', name: 'Stack of books', model: 'books', size: [0.24, 0.12, 0.17], color: '#8a3b2e' },
     { key: 'standing-mirror', name: 'Standing mirror', model: 'standing-mirror', size: [0.6, 1.7, 0.4], color: '#c8a57a' },
+    { key: 'arcade', name: 'Arcade cabinet', model: 'arcade', size: [0.7, 1.75, 0.85], color: '#1f2a44' },
   ]),
   ...on('Outside', [
     { key: 'box-ball', name: 'Box ball shrub', model: 'shrub-ball', size: [0.7, 0.65, 0.7], color: '#3f6b34' },
