@@ -339,6 +339,26 @@ function start(home: HomeEntry, scenes: readonly Scene[]): void {
   const selectedPiece = () =>
     now().furniture.find((f) => f.id === selectedId && !f.removed);
 
+  /**
+   * A click on a piece while only looking (Explore) opens it for editing: Furnish
+   * with the piece picked, or Finishes for a fixed piece, which can only be painted.
+   */
+  const editPiece = (id: string): void => {
+    const piece = now().furniture.find((f) => f.id === id && !f.removed);
+    if (!piece) return;
+    if (controls.locked) controls.unlock();
+    selectedId = id;
+    if (piece.fixed) {
+      setMode('paint');
+      panel.toast('This is part of the building, so it stays put. Pick a colour or material for it here.');
+      return;
+    }
+    setMode('furniture');
+    selectedId = id;
+    refresh();
+    panel.toast('Furnish: drag it to move, or use the tools beside it to turn, resize or remove it.');
+  };
+
   /** The room the buttons act on: the selected piece's room, else where you stand. */
   const currentRoom = () => {
     if (alone) return now().rooms.find((r) => r.id === alone!.room);
@@ -923,9 +943,11 @@ function start(home: HomeEntry, scenes: readonly Scene[]): void {
   const spot = new THREE.Vector3();
   function placeLabels(): void {
     // Names and sizes are separate switches; the label shows whichever are on.
-    const show = inTopView && (dimensions || sizes || directions);
+    // While the layout is being changed, its own drawing carries the names and live sizes.
+    const drawing = mode === 'plan' && !!layout?.on;
+    const show = inTopView && !drawing && (dimensions || sizes || directions);
     labelLayer.hidden = !show;
-    placeWallSizes(inTopView && sizes && !directions);
+    placeWallSizes(inTopView && !drawing && sizes && !directions);
     if (!show) return;
     const items: { text: string; sub: string; x: number; y: number; z: number; piece?: boolean }[] = [];
     for (const room of now().rooms) {
@@ -1385,7 +1407,7 @@ function start(home: HomeEntry, scenes: readonly Scene[]): void {
   };
 
   /** The furniture piece under the mouse, unless a wall is in front of it. */
-  const pickFurniture = (e: MouseEvent): string | undefined => {
+  const pickFurniture = (e: { clientX: number; clientY: number }): string | undefined => {
     aim(e);
     const hit = raycaster
       .intersectObjects([lv().shell, lv().furniture.group], true)
@@ -1449,6 +1471,7 @@ function start(home: HomeEntry, scenes: readonly Scene[]): void {
   };
 
   const layoutSpot = new THREE.Vector3();
+  let flatBeforeLayout: boolean | null = null;
   layout = new LayoutEditor(
     {
       now,
@@ -1467,6 +1490,15 @@ function start(home: HomeEntry, scenes: readonly Scene[]): void {
     },
     document.getElementById('pane-plan')!,
     () => {
+      // Walls are easiest to judge from straight above, so changing the layout
+      // lays the plan flat, and Done puts back the tilt it had.
+      if (layout?.on && flatBeforeLayout === null) {
+        flatBeforeLayout = plan.flat;
+        if (!plan.flat) plan.setFlat(true);
+      } else if (!layout?.on && flatBeforeLayout !== null) {
+        if (plan.flat !== flatBeforeLayout) plan.setFlat(flatBeforeLayout);
+        flatBeforeLayout = null;
+      }
       updateHint();
       showLevels();
     },
@@ -1526,9 +1558,12 @@ function start(home: HomeEntry, scenes: readonly Scene[]): void {
         clickTaker({ clientX: rect.left + rect.width / 2, clientY: rect.top + rect.height / 2 });
         return;
       }
-      if (mode === 'paint') {
-        const rect = canvas.getBoundingClientRect();
-        pickForPaint({ clientX: rect.left + rect.width / 2, clientY: rect.top + rect.height / 2 });
+      const rect = canvas.getBoundingClientRect();
+      const centre = { clientX: rect.left + rect.width / 2, clientY: rect.top + rect.height / 2 };
+      if (mode === 'paint') pickForPaint(centre);
+      else if (mode === 'explore') {
+        const id = pickFurniture(centre);
+        if (id) editPiece(id);
       }
       return;
     }
@@ -1577,7 +1612,7 @@ function start(home: HomeEntry, scenes: readonly Scene[]): void {
       if (!edits(mode) || mode === 'furniture') {
         if (controls.locked || inOrbit) return;
         const id = pickFurniture(e);
-        canvas.style.cursor = id && mode === 'furniture' ? 'grab' : '';
+        canvas.style.cursor = id ? (mode === 'furniture' ? 'grab' : 'pointer') : '';
         hoverPiece(id, e);
       }
       return;
@@ -1628,6 +1663,13 @@ function start(home: HomeEntry, scenes: readonly Scene[]): void {
     if (mode === 'paint') {
       pickForPaint(e);
       return;
+    }
+    if (mode === 'explore') {
+      const id = pickFurniture(e);
+      if (id) {
+        editPiece(id);
+        return;
+      }
     }
     // A click on nothing: clear the selection, and in the walk view start looking around.
     selectedId = null;

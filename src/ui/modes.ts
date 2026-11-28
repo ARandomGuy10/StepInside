@@ -7,7 +7,7 @@ import type { Mode } from './furniturePanel';
 export type Work = 'explore' | 'plan' | 'finishes' | 'furnish';
 
 export const WORKS: readonly { work: Work; note: string }[] = [
-  { work: 'explore', note: 'Look only. Nothing here changes the home.' },
+  { work: 'explore', note: 'Look around. Click a piece of furniture to edit it in Furnish.' },
   { work: 'plan', note: 'The drawing. Change the layout here; sizes, measure, notes, areas, cost and PDF are in the bar on the right.' },
   { work: 'finishes', note: 'Click a surface to change its colour or material.' },
   { work: 'furnish', note: 'Click a piece to move, turn or resize it.' },

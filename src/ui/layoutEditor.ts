@@ -1,7 +1,8 @@
 import type { Vec2 } from '../core/collision';
 import { dot, length, sub } from '../core/geometry';
 import { addOpening, edgeLength, facingEdges, lastLayoutProblem, moveOpening, moveWall, outwardNormal, removeOpening, resizeOpening } from '../core/layoutEdits';
-import { formatLength, type Units } from '../core/measure';
+import { formatArea, polygonArea } from '../core/areas';
+import { formatLength, formatSize, roomSize, type Units } from '../core/measure';
 import { toVec, type Opening, type Room, type Scene } from '../core/scene';
 
 /** What the editor needs from the viewer. */
@@ -93,34 +94,139 @@ export class LayoutEditor {
     return true;
   }
 
-  /** Called every frame while the plan is on screen, so the handles follow the camera. */
+  /** Called every frame while the plan is on screen, so the drawing follows the camera. */
   place(visible: boolean): void {
     this.layer.style.display = this.on && visible ? '' : 'none';
     if (!this.on || !visible) return;
     const scene = this.host.now();
     const only = this.host.onlyRoom() ?? '';
     if (scene !== this.drawnFrom || only !== this.drawnFor) this.rebuild(scene);
-    for (const el of this.layer.children) {
-      const line = el as SVGLineElement;
-      const [x1, y1, x2, y2] = (line.dataset.plan ?? '').split(',').map(Number);
+    const at = (x: number, y: number): string => this.host.toScreen(x, y).map((n) => n.toFixed(1)).join(',');
+    for (const el of this.layer.querySelectorAll<SVGElement>('[data-plan]')) {
+      const [x1, y1, x2, y2] = (el.dataset.plan ?? '').split(',').map(Number);
       const a = this.host.toScreen(x1, y1);
       const b = this.host.toScreen(x2, y2);
-      line.setAttribute('x1', String(a[0]));
-      line.setAttribute('y1', String(a[1]));
-      line.setAttribute('x2', String(b[0]));
-      line.setAttribute('y2', String(b[1]));
+      el.setAttribute('x1', String(a[0]));
+      el.setAttribute('y1', String(a[1]));
+      el.setAttribute('x2', String(b[0]));
+      el.setAttribute('y2', String(b[1]));
+    }
+    for (const el of this.layer.querySelectorAll<SVGElement>('[data-poly]')) {
+      const n = (el.dataset.poly ?? '').split(',').map(Number);
+      const points: string[] = [];
+      for (let i = 0; i < n.length; i += 2) points.push(at(n[i], n[i + 1]));
+      el.setAttribute('points', points.join(' '));
+    }
+    for (const el of this.layer.querySelectorAll<SVGElement>('[data-at]')) {
+      const [x, y] = (el.dataset.at ?? '').split(',').map(Number);
+      const [sx, sy] = this.host.toScreen(x, y);
+      if (el.tagName === 'circle') {
+        el.setAttribute('cx', String(sx));
+        el.setAttribute('cy', String(sy));
+      } else el.setAttribute('transform', `translate(${sx.toFixed(1)} ${sy.toFixed(1)})`);
     }
   }
 
-  /** One line per wall (a shared wall only once) and one per door or window. */
+  /**
+   * The drawing laid over the plan: every room as a light sheet with a clear
+   * outline and its name and size in the middle, each wall as a dark line with a
+   * round grip in its middle, and doors and windows as coloured bars. While a wall
+   * is dragged, the room that grows turns green and the one that shrinks amber,
+   * the wall's old place stays as a dashed line, and the changing walls show
+   * their lengths.
+   */
   private rebuild(scene: Scene): void {
     this.drawnFrom = scene;
     const only = this.host.onlyRoom();
     this.drawnFor = only ?? '';
-    const lines: SVGLineElement[] = [];
+    const units = this.host.units();
+    const base = this.drag?.base;
+    const make = <K extends keyof SVGElementTagNameMap>(tag: K, cls: string): SVGElementTagNameMap[K] => {
+      const el = document.createElementNS(SVG, tag);
+      el.setAttribute('class', cls);
+      return el;
+    };
+    const rooms = make('g', 'rooms');
+    const walls = make('g', 'walls');
+    const grips = make('g', 'grips');
+    const openings = make('g', 'openings');
+    const labels = make('g', 'labels');
+    const shown = scene.rooms.filter((r) => r.kind !== 'void' && (!only || r.id === only));
+    // What a drag is doing to each room: grows, shrinks, or nothing.
+    const change = new Map<string, 'grows' | 'shrinks'>();
+    if (base) {
+      for (const room of shown) {
+        const before = base.rooms.find((r) => r.id === room.id);
+        if (!before || before.polygon === room.polygon) continue;
+        const delta = polygonArea(room.polygon) - polygonArea(before.polygon);
+        if (Math.abs(delta) > 1e-4) change.set(room.id, delta > 0 ? 'grows' : 'shrinks');
+      }
+    }
+    const pickedRooms = new Set<string>();
+    if (this.picked?.kind === 'wall') {
+      pickedRooms.add(this.picked.room);
+      for (const f of facingEdges(scene, this.picked.room, this.picked.edge)) pickedRooms.add(f.room);
+    }
+
+    for (const room of shown) {
+      const sheet = make('polygon', `room${change.has(room.id) ? ` ${change.get(room.id)}` : pickedRooms.has(room.id) ? ' near' : ''}`);
+      sheet.dataset.poly = room.polygon.flat().join(',');
+      sheet.dataset.room = room.id;
+      rooms.append(sheet);
+
+      const size = roomSize(room);
+      const label = make('g', `label${change.has(room.id) ? ` ${change.get(room.id)}` : ''}`);
+      label.dataset.at = size.center.join(',');
+      const name = make('text', 'name');
+      name.setAttribute('y', '-3');
+      name.textContent = room.name ?? room.id;
+      const dims = make('text', 'size');
+      dims.setAttribute('y', '12');
+      dims.textContent = formatSize(size.width, size.depth, units);
+      label.append(name, dims);
+      // While it changes, the room also says how much floor it gains or loses.
+      const before = base?.rooms.find((r) => r.id === room.id);
+      if (before && change.has(room.id)) {
+        const gain = polygonArea(room.polygon) - polygonArea(before.polygon);
+        const delta = make('text', 'delta');
+        delta.setAttribute('y', '26');
+        delta.textContent = `${gain > 0 ? '+' : '−'}${formatArea(Math.abs(gain), units)}`;
+        label.append(delta);
+      }
+      labels.append(label);
+
+      // The changing rooms show the length of each wall, just outside it, clear of the room's own label.
+      if (change.has(room.id) || (!base && this.picked?.kind === 'wall' && this.picked.room === room.id)) {
+        room.polygon.forEach((_, edge) => {
+          const len = edgeLength(room, edge);
+          if (len < 0.6) return;
+          const [a, b] = ends(room, edge);
+          const n = outwardNormal(room, edge);
+          const tag = make('g', 'length');
+          tag.dataset.at = [(a.x + b.x) / 2 + n.x * 0.55, (a.y + b.y) / 2 + n.y * 0.55].join(',');
+          const t = make('text', '');
+          t.setAttribute('y', '4');
+          t.textContent = formatLength(len, units);
+          tag.append(t);
+          labels.append(tag);
+        });
+      }
+    }
+
+    // The picked wall's place before the drag, dashed, so the move reads at a glance.
+    const wall = this.picked?.kind === 'wall' ? this.picked : null;
+    if (base && wall) {
+      const room = base.rooms.find((r) => r.id === wall.room);
+      if (room) {
+        const [a, b] = ends(room, wall.edge);
+        const ghost = make('line', 'ghost');
+        ghost.dataset.plan = [a.x, a.y, b.x, b.y].join(',');
+        walls.append(ghost);
+      }
+    }
+
     const seen = new Set<string>();
-    for (const room of scene.rooms) {
-      if (room.kind === 'void' || (only && room.id !== only)) continue;
+    for (const room of shown) {
       room.polygon.forEach((_, edge) => {
         if (seen.has(`${room.id}/${edge}`) || edgeLength(room, edge) < 0.3) return;
         const behind = facingEdges(scene, room.id, edge);
@@ -129,11 +235,33 @@ export class LayoutEditor {
         const n = outwardNormal(room, edge);
         // Drawn in the middle of the wall: half the gap to the room behind, or 10 cm out.
         const half = behind.length ? gapTo(scene, room, edge, behind[0]) / 2 : 0.1;
-        const line = document.createElementNS(SVG, 'line');
+        const picked = this.isPicked({ kind: 'wall', room: room.id, edge });
+        const line = make('line', `wall${picked ? ' picked' : ''}`);
         line.dataset.plan = [a.x + n.x * half, a.y + n.y * half, b.x + n.x * half, b.y + n.y * half].join(',');
-        line.setAttribute('class', `wall${this.isPicked({ kind: 'wall', room: room.id, edge }) ? ' picked' : ''}`);
-        line.addEventListener('pointerdown', (e) => this.grabWall(e, room.id, edge));
-        lines.push(line);
+        const sides = [room.id, ...behind.map((f) => f.room)];
+        const grab = (e: PointerEvent): void => this.grabWall(e, room.id, edge);
+        line.addEventListener('pointerdown', grab);
+        // Pointing at a wall lights up the rooms on both sides of it.
+        const hover = (on: boolean): void => {
+          if (this.drag) return;
+          for (const id of sides) this.layer.querySelector(`polygon[data-room="${CSS.escape(id)}"]`)?.classList.toggle('hover', on);
+        };
+        line.addEventListener('pointerenter', () => hover(true));
+        line.addEventListener('pointerleave', () => hover(false));
+        walls.append(line);
+        // A round grip in the middle, with a tick across it showing which way the wall moves.
+        if (edgeLength(room, edge) >= 0.8) {
+          const mid = { x: (a.x + b.x) / 2 + n.x * half, y: (a.y + b.y) / 2 + n.y * half };
+          const grip = make('circle', `grip${picked ? ' picked' : ''}`);
+          grip.setAttribute('r', '7');
+          grip.dataset.at = [mid.x, mid.y].join(',');
+          grip.addEventListener('pointerdown', grab);
+          grip.addEventListener('pointerenter', () => hover(true));
+          grip.addEventListener('pointerleave', () => hover(false));
+          const tick = make('line', 'tick');
+          tick.dataset.plan = [mid.x - n.x * 0.12, mid.y - n.y * 0.12, mid.x + n.x * 0.12, mid.y + n.y * 0.12].join(',');
+          grips.append(grip, tick);
+        }
       });
     }
     for (const o of scene.openings) {
@@ -148,13 +276,12 @@ export class LayoutEditor {
       const half = behind.length ? gapTo(scene, room, o.edge, behind[0]) / 2 : 0.1;
       const p0 = { x: a.x + u.x * o.offset + n.x * half, y: a.y + u.y * o.offset + n.y * half };
       const p1 = { x: p0.x + u.x * o.width, y: p0.y + u.y * o.width };
-      const line = document.createElementNS(SVG, 'line');
+      const line = make('line', `${o.type}${this.isPicked({ kind: 'opening', id: o.id }) ? ' picked' : ''}`);
       line.dataset.plan = [p0.x, p0.y, p1.x, p1.y].join(',');
-      line.setAttribute('class', `${o.type}${this.isPicked({ kind: 'opening', id: o.id }) ? ' picked' : ''}`);
       line.addEventListener('pointerdown', (e) => this.grabOpening(e, o));
-      lines.push(line);
+      openings.append(line);
     }
-    this.layer.replaceChildren(...lines);
+    this.layer.replaceChildren(rooms, walls, openings, grips, labels);
   }
 
   private isPicked(p: Picked): boolean {
@@ -177,7 +304,7 @@ export class LayoutEditor {
         apply: (p) => {
           const along = Math.round(dot(sub(p, toVec(start)), n) / STEP) * STEP;
           const next = moveWall(base, roomId, edge, along);
-          this.showReadout(e, along === 0 ? '' : next === base ? lastLayoutProblem() || 'It cannot go there.' : `${along > 0 ? 'Out' : 'In'} ${formatLength(Math.abs(along), this.host.units())}`, next === base && along !== 0);
+          this.showReadout(e, along === 0 ? '' : next === base ? lastLayoutProblem() || 'It cannot go there.' : `${along > 0 ? 'Out' : 'In'} ${formatLength(Math.abs(along), this.host.units())} · ${room.name} ${along > 0 ? 'grows' : 'shrinks'}`, next === base && along !== 0);
           return next;
         },
       };
@@ -227,6 +354,7 @@ export class LayoutEditor {
     if (!this.drag) return;
     this.drag = null;
     this.readout.hidden = true;
+    this.drawnFrom = null;
     this.host.commit();
     this.renderPane();
   }

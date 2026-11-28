@@ -3513,26 +3513,78 @@ body.walking #walk-bar {
 }
 
 #layout-layer line {
-  pointer-events: stroke;
   stroke-linecap: round;
-  cursor: grab;
+}
+
+/* Each room a light sheet over the plan, so the layout reads like a clean drawing. */
+#layout-layer polygon.room {
+  fill: oklch(0.985 0.006 85 / 0.62);
+  stroke: oklch(0.19 0.008 70 / 0.35);
+  stroke-width: 1;
+  pointer-events: none;
+  transition: fill 120ms ease;
+}
+
+#layout-layer polygon.room.hover,
+#layout-layer polygon.room.near {
+  fill: oklch(0.93 0.05 2 / 0.6);
+}
+
+#layout-layer polygon.room.grows {
+  fill: oklch(0.88 0.12 150 / 0.62);
+}
+
+#layout-layer polygon.room.shrinks {
+  fill: oklch(0.9 0.12 75 / 0.66);
 }
 
 #layout-layer line.wall {
-  stroke: oklch(0.19 0.008 70 / 0.18);
-  stroke-width: 12;
+  pointer-events: stroke;
+  cursor: grab;
+  stroke: oklch(0.22 0.01 70 / 0.85);
+  stroke-width: 7;
 }
 
 #layout-layer line.wall:hover {
-  stroke: oklch(0.72 0.21 2 / 0.55);
+  stroke: oklch(0.6 0.22 2);
+  stroke-width: 10;
 }
 
 #layout-layer line.wall.picked {
-  stroke: var(--line);
+  stroke: oklch(0.6 0.22 2);
+  stroke-width: 10;
+}
+
+#layout-layer line.ghost {
+  stroke: oklch(0.22 0.01 70 / 0.7);
+  stroke-width: 2;
+  stroke-dasharray: 6 5;
+  pointer-events: none;
+}
+
+#layout-layer circle.grip {
+  fill: oklch(0.99 0.004 85);
+  stroke: oklch(0.22 0.01 70);
+  stroke-width: 2;
+  cursor: grab;
+  pointer-events: all;
+}
+
+#layout-layer circle.grip:hover,
+#layout-layer circle.grip.picked {
+  fill: oklch(0.6 0.22 2);
+  stroke: oklch(0.99 0.004 85);
+}
+
+#layout-layer line.tick {
+  stroke: oklch(0.22 0.01 70);
+  stroke-width: 2;
+  pointer-events: none;
 }
 
 #layout-layer line.door,
 #layout-layer line.window {
+  pointer-events: stroke;
   stroke-width: 9;
   cursor: ew-resize;
 }
@@ -3551,6 +3603,48 @@ body.walking #walk-bar {
 #layout-layer line.window.picked {
   stroke: var(--tape);
   stroke-width: 12;
+}
+
+#layout-layer .labels {
+  pointer-events: none;
+}
+
+#layout-layer .labels text {
+  text-anchor: middle;
+  paint-order: stroke;
+  stroke: oklch(0.99 0.004 85 / 0.9);
+  stroke-width: 3.5px;
+  stroke-linejoin: round;
+  fill: oklch(0.2 0.01 70);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+#layout-layer .labels .name {
+  font-size: 12.5px;
+  font-weight: 750;
+}
+
+#layout-layer .labels .size {
+  font-variant-numeric: tabular-nums;
+}
+
+#layout-layer .labels .delta {
+  font-weight: 750;
+}
+
+#layout-layer .labels .grows .delta {
+  fill: oklch(0.45 0.13 150);
+}
+
+#layout-layer .labels .shrinks .delta {
+  fill: oklch(0.5 0.13 60);
+}
+
+#layout-layer .labels .length text {
+  font-size: 10.5px;
+  font-weight: 700;
+  fill: oklch(0.6 0.22 2);
 }
 
 #layout-readout {
