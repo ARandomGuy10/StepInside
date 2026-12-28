@@ -292,6 +292,8 @@ const PHOTOS: Partial<Record<Pattern, { span: number; real: number; color: boole
   lawn: { span: 1.5, real: 2, color: false },
   // Only a whisper of the plaster's relief: any more and a painted wall reads as raw concrete.
   plaster: { span: 2, real: 2, color: false, relief: 0.12 },
+  // Sofas, beds and cushions: a box face shows the drawn weave about three times.
+  fabric: { span: 0.33, real: 0.27, color: true, relief: 0.6 },
 };
 type MapKind = 'color' | 'normal' | 'rough';
 const photos = new Map<string, HTMLImageElement>();

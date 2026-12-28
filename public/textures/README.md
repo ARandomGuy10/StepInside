@@ -15,6 +15,7 @@ instead.
 | setts-* | [Rectangular Paving](https://polyhaven.com/a/rectangular_paving) | paths and patios |
 | pebbles-* | [Clean Pebbles](https://polyhaven.com/a/clean_pebbles) | pebble beds round stepping stones |
 | lawn-normal, lawn-rough | [Leafy Grass](https://polyhaven.com/a/leafy_grass) | the lawn keeps its drawn blades for colour |
+| fabric-* | [Rough Linen](https://polyhaven.com/a/rough_linen) | sofas, beds, cushions |
 | plaster-normal, plaster-rough | [Painted Plaster Wall](https://polyhaven.com/a/painted_plaster_wall) | painted walls and outside render; relief kept faint |
 
 `../env/garden.hdr` is [Residential Garden](https://polyhaven.com/a/residential_garden)
