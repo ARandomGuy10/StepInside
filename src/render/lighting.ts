@@ -14,6 +14,11 @@ import { skyTexture } from './textures';
 export interface Daylight {
   /** Puts the sun at a compass bearing and height (degrees), and sets the light and sky to match. */
   setSun(azimuthDeg: number, elevationDeg: number): void;
+  /**
+   * How far the made-up fill light steps back, from 0 (outdoors: all of it) to 1 (inside
+   * a room whose own light has been measured, see roomlight.ts: most of it goes).
+   */
+  setIndoor(amount: number): void;
 }
 
 export function addLighting(
@@ -35,6 +40,7 @@ export function addLighting(
   let envStrength = 0.3;
   let fillStrength = 0.73;
   let lastSun: [number, number] = [scene.sun.azimuthDeg, scene.sun.elevationDeg];
+  let indoor = 0;
   new HDRLoader().load(
     `${import.meta.env.BASE_URL}env/garden.hdr`,
     (hdr) => {
@@ -56,7 +62,9 @@ export function addLighting(
 
   // Fill light: stands in for daylight bouncing around the rooms. Real
   // bounced light is expensive to compute, so real-time 3D fakes it.
-  const fill = new THREE.HemisphereLight(0xfff6ea, 0xcbbfae, 0.85);
+  // Its lower colour is the light thrown back up by the floor: what lights a ceiling. Too dark,
+  // and ceilings read as a muddy brown lid; real ceilings are nearly as bright as the walls.
+  const fill = new THREE.HemisphereLight(0xfff6ea, 0xe8dfd2, 0.85);
   world.add(fill);
   // Two weak side lights with no shadows. They shade walls that face
   // different ways slightly differently, so corners are easy to read.
@@ -70,6 +78,17 @@ export function addLighting(
     sides.push(side);
     world.add(side);
   }
+
+  // Daylight thrown back up off the floors. Without it a ceiling is lit only by the
+  // panorama's ground (grass and paving), which paints it a muddy olive; in a real room
+  // the ceiling is nearly as bright as the walls. A light shining straight up, with no
+  // shadows, lights every surface that faces down: ceilings, the undersides of shelves.
+  const bounce = new THREE.DirectionalLight(0xfffaf4, 0.9);
+  bounce.position.set(0, -1, 0);
+  bounce.userData.strength = 0.9;
+  bounce.userData.fake = true;
+  sides.push(bounce);
+  world.add(bounce);
 
   // The sun: a directional light has parallel rays, like real sunlight.
   const sun = new THREE.DirectionalLight(scene.sun.color, scene.sun.intensity);
@@ -117,10 +136,14 @@ export function addLighting(
     sun.color.copy(noon).lerp(lowSun, warm);
     sun.intensity = scene.sun.intensity * THREE.MathUtils.smoothstep(elevationDeg, -1, 10);
     sun.castShadow = elevationDeg > -1;
-    fill.intensity = 0.12 + fillStrength * day;
+    // Inside, the room's measured light takes over from the even, made-up fill.
+    const made = 1 - 0.6 * indoor;
+    fill.intensity = (0.12 + fillStrength * day) * made;
     fill.color.copy(nightFill).lerp(duskFill, THREE.MathUtils.smoothstep(elevationDeg, -6, 2)).lerp(dayFill, 1 - warm);
-    for (const side of sides) side.intensity = side.userData.strength * (0.25 + 0.75 * day);
-    world.environmentIntensity = 0.08 + (envStrength - 0.08) * day;
+    // The light off the floor stays: a ceiling is lit by what is below it, which a
+    // measurement from the middle of the room cannot tell apart from the walls.
+    for (const side of sides) side.intensity = side.userData.strength * (0.25 + 0.75 * day) * (side === bounce ? 1 : made);
+    world.environmentIntensity = (0.08 + (envStrength - 0.08) * day) * (1 - 0.5 * indoor);
 
     const key = `${Math.round(elevationDeg)}`;
     if (key !== skyKey) {
@@ -130,7 +153,12 @@ export function addLighting(
     }
   }
   setSun(scene.sun.azimuthDeg, scene.sun.elevationDeg);
-  return { setSun };
+  function setIndoor(amount: number): void {
+    if (amount === indoor) return;
+    indoor = amount;
+    setSun(...lastSun);
+  }
+  return { setSun, setIndoor };
 }
 
 /** The lamps of one storey, as a group to place at that storey's height. */
@@ -149,10 +177,21 @@ function buildLamp(light: Light, ceiling: number): THREE.Group {
   group.position.set(light.position[0], 0, light.position[1]);
   const style = light.style ?? 'spot';
 
-  // A point light shines in all directions and fades with distance.
-  const bulb = new THREE.PointLight(light.color, light.intensity, 9, 2);
-  bulb.userData.intensity = light.intensity;
+  // A pendant or paper lamp shines in all directions, like a point light. A downlight set
+  // into the ceiling only shines down: a point light there would light the ceiling right
+  // next to it, a bright blot that no real downlight makes. So it is a spot light, a cone
+  // with a soft edge, aimed at the floor.
+  const bulb =
+    style === 'spot'
+      ? new THREE.SpotLight(light.color, light.intensity * 1.6, 9, THREE.MathUtils.degToRad(65), 0.9, 2)
+      : new THREE.PointLight(light.color, light.intensity, 9, 2);
+  bulb.userData.intensity = bulb.intensity;
   bulb.position.y = Math.min(light.height, ceiling - 0.15) - (style === 'spot' ? 0 : 0.2);
+  if (bulb instanceof THREE.SpotLight) {
+    bulb.position.y = ceiling - 0.03;
+    bulb.target.position.set(0, 0, 0);
+    group.add(bulb.target);
+  }
   if (style === 'cloud') {
     // Only the main living room lamp casts shadows: each shadow-casting
     // point light costs six extra drawings of the scene per frame.
@@ -208,7 +247,7 @@ export function switchLamps(lamps: THREE.Group, isOn: (id: string) => boolean): 
     if (!lamp.name.startsWith('light:')) continue;
     const on = isOn(lamp.name.slice(6));
     lamp.traverse((o) => {
-      if ((o as THREE.PointLight).isPointLight) (o as THREE.PointLight).intensity = on ? o.userData.intensity : 0;
+      if ((o as THREE.Light).isLight) (o as THREE.Light).intensity = on ? o.userData.intensity : 0;
       const material = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
       if (material?.emissive && o.name === 'lamp') material.emissiveIntensity = on ? 1.1 : 0.02;
     });

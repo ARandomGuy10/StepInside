@@ -21,6 +21,7 @@ import { buildWalls } from './core/walls';
 import { FirstPersonControls } from './render/firstPerson';
 import { FurnitureView } from './render/furnitureView';
 import { addLighting, buildLamps, switchLamps, type Daylight } from './render/lighting';
+import { RoomLight } from './render/roomlight';
 import { clockText, sunPosition, sunTimes, type Place } from './core/sun';
 import { applyShellColors, buildShell } from './render/sceneMesh';
 import { loadSurfaces } from './render/textures';
@@ -89,8 +90,10 @@ function start(home: HomeEntry, scenes: readonly Scene[]): void {
   // A held pointer may be dragging a piece of furniture.
   window.addEventListener('pointermove', (e) => { if (e.buttons) touchShadows(); }, { passive: true });
   for (const kind of ['pointerup', 'keyup', 'drop', 'change', 'input', 'click']) window.addEventListener(kind, touchShadows, { passive: true });
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 0.95;
+  // Neutral tone mapping (Khronos PBR Neutral) keeps a paint's colour as it is on the
+  // swatch, where ACES, made for films, greys whites and pulls colours towards orange.
+  renderer.toneMapping = THREE.NeutralToneMapping;
+  renderer.toneMappingExposure = 1.2;
 
   // The Three.js scene is a tree of objects, like a DOM for 3D.
   const world = new THREE.Scene();
@@ -3892,6 +3895,56 @@ function start(home: HomeEntry, scenes: readonly Scene[]): void {
 
   restoreKept();
 
+  // ---- Eyes that adjust: brighter exposure indoors ----
+  // Indoors there is far less light than out in the sun, and eyes (and any camera that
+  // photographs an interior) open up to it: walls read white, and the windows glow bright.
+  // With one exposure for both, rooms look grey and dim next to the garden. So the walker's
+  // exposure eases up on entering a room and back down on stepping outside.
+  const OUTSIDE_EXPOSURE = renderer.toneMappingExposure;
+  const INSIDE_EXPOSURE = OUTSIDE_EXPOSURE * 1.35;
+  let exposure = OUTSIDE_EXPOSURE;
+  let exposureAt = performance.now();
+  // The light of the room being walked, measured (see render/roomlight.ts). It is measured
+  // again on entering another room, and now and then while standing still, since the sun
+  // moves and lamps are switched.
+  const roomLight = new RoomLight(renderer, world);
+  let measuredRoom = '';
+  let measuredAt = 0;
+  everyFrame.push(() => {
+    let target = OUTSIDE_EXPOSURE;
+    let inside = false;
+    if (!inOrbit && !inTopView) {
+      const room = roomAt(now(), controls.pose);
+      if (room && room.kind !== 'balcony' && room.kind !== 'void' && !/garden|terrace|court|yard|lawn|drive/i.test(room.id)) {
+        target = INSIDE_EXPOSURE;
+        inside = true;
+        const key = `${level}:${room.id}`;
+        const t = performance.now();
+        if (key !== measuredRoom || t - measuredAt > 4000) {
+          measuredRoom = key;
+          measuredAt = t;
+          const centre = new THREE.Vector2();
+          for (const p of room.polygon.map(toVec)) centre.add(new THREE.Vector2(p.x, p.y));
+          centre.divideScalar(room.polygon.length);
+          void roomLight.measure(new THREE.Vector3(centre.x, lv().elevation + 1.5, centre.y));
+        }
+      }
+    }
+    // About a second to adjust, as eyes do, however fast the frames come.
+    const t = performance.now();
+    const dt = Math.min(0.5, (t - exposureAt) / 1000);
+    exposureAt = t;
+    exposure += (target - exposure) * (1 - Math.exp(-dt * 3));
+    if (Math.abs(target - exposure) < 0.002) exposure = target;
+    roomLight.use(inside ? 1 : 0);
+    const indoor = roomLight.tick(dt);
+    daylight.setIndoor(indoor);
+    if (renderer.toneMappingExposure !== exposure) {
+      renderer.toneMappingExposure = exposure;
+      realistic.invalidate();
+    }
+  });
+
   // In the Mac app: Claude, changing this home through the same edits as the panel.
   connectAssistant({
     home,
@@ -3912,7 +3965,7 @@ function start(home: HomeEntry, scenes: readonly Scene[]): void {
   if (mac) keep.setItem('stepinside.lastHome', home.id);
 
   // Handy in the browser console, and used by the automated screenshots.
-  Object.assign(window, { walkthrough: { setMode, editPiece, setLevel, history, camera, controls, world, setTopView, setOrbit, orbit, goTo, planCamera: plan.camera, topCamera: topView.camera, startTour, stopTour, currentView, showView, plan, marker: topView.marker } });
+  Object.assign(window, { walkthrough: { renderer, setMode, editPiece, setLevel, history, camera, controls, world, setTopView, setOrbit, orbit, goTo, planCamera: plan.camera, topCamera: topView.camera, startTour, stopTour, currentView, showView, plan, marker: topView.marker } });
 }
 
 // The address picks the home: ?home=apartment. Without it, the start
@@ -4124,7 +4177,7 @@ interface SunClock {
   head: HTMLElement;
 }
 
-function setUpSunControls(place: Place & { name: string }, daylight: Daylight): SunClock {
+function setUpSunControls(place: Place & { name: string }, daylight: Pick<Daylight, 'setSun'>): SunClock {
   const bar = document.createElement('div');
   bar.id = 'sun-bar';
   bar.innerHTML = `

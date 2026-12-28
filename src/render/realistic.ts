@@ -105,7 +105,7 @@ export class Realistic {
     this.world.traverseVisible((o) => {
       const lamp = o as THREE.PointLight;
       if (o.userData.fake) far.push(o);
-      else if (lamp.isPointLight) {
+      else if (lamp.isPointLight || (o as THREE.SpotLight).isSpotLight) {
         lamp.getWorldPosition(at);
         // A lamp on another floor, or more than a room or two away, adds next to nothing here.
         if (Math.abs(at.y - eye.y) > 3 || Math.hypot(at.x - eye.x, at.z - eye.z) > 7) far.push(o);
