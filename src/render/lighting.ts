@@ -179,7 +179,9 @@ export function addLighting(
     // The photographed field dims with the daylight, and takes on the colour of the low sun.
     backdrop.color.setScalar(0.06 + 0.94 * day).multiply(new THREE.Color(1, 1, 1).lerp(lowSun, warm * 0.35));
     if (!backdrop.map) backdrop.color.multiply(new THREE.Color('#8fb070'));
-    world.environmentIntensity = (0.08 + (envStrength - 0.08) * day) * (1 - 0.5 * indoor);
+    // Not dimmed indoors: the room light is measured with it, and a measurement that
+    // dimmed what it measures would never settle.
+    world.environmentIntensity = 0.08 + (envStrength - 0.08) * day;
 
     const key = `${Math.round(elevationDeg)}`;
     if (key !== skyKey) {

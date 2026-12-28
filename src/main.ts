@@ -3942,7 +3942,7 @@ function start(home: HomeEntry, scenes: readonly Scene[]): void {
   // With one exposure for both, rooms look grey and dim next to the garden. So the walker's
   // exposure eases up on entering a room and back down on stepping outside.
   const OUTSIDE_EXPOSURE = renderer.toneMappingExposure;
-  const INSIDE_EXPOSURE = OUTSIDE_EXPOSURE * 1.25;
+  const INSIDE_EXPOSURE = OUTSIDE_EXPOSURE * 1.35;
   let exposure = OUTSIDE_EXPOSURE;
   let exposureAt = performance.now();
   // The light of the room being walked, measured (see render/roomlight.ts). It is measured
@@ -3980,7 +3980,9 @@ function start(home: HomeEntry, scenes: readonly Scene[]): void {
     if (Math.abs(target - exposure) < 0.002) exposure = target;
     roomLight.use(inside ? 1 : 0);
     const indoor = roomLight.tick(dt);
-    daylight.setIndoor(indoor);
+    // A dim room's measured light is too little to carry it alone (the measurement misses
+    // light bouncing more than once), so there the made-up fill steps back less.
+    daylight.setIndoor(indoor * THREE.MathUtils.clamp(roomLight.brightness / 1.2, 0.35, 1));
     if (daylight.day !== balancedFor) {
       balancedFor = daylight.day;
       for (const l of levels) balanceLamps(l.lamps, balancedFor);
