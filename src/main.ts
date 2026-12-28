@@ -3978,7 +3978,10 @@ function start(home: HomeEntry, scenes: readonly Scene[]): void {
     exposureAt = t;
     exposure += (target - exposure) * (1 - Math.exp(-dt * 3));
     if (Math.abs(target - exposure) < 0.002) exposure = target;
-    roomLight.use(inside ? 1 : 0);
+    // The measured light reaches everything in view, the lawn outside the window too. By
+    // day the sun swamps that; at night a lamp-lit room would light the garden green, so
+    // less of it is used.
+    roomLight.use(inside ? 0.35 + 0.65 * daylight.day : 0);
     const indoor = roomLight.tick(dt);
     // A dim room's measured light is too little to carry it alone (the measurement misses
     // light bouncing more than once), so there the made-up fill steps back less.
