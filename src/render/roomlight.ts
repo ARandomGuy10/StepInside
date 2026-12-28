@@ -78,7 +78,9 @@ export class RoomLight {
 
   /** Sets how much of the measured light to use: 1 inside a room, 0 outdoors. */
   use(amount: number): void {
-    this.wanted = amount;
+    // Until the first measurement is in there is nothing to use, and the made-up fill
+    // must not step back for it.
+    this.wanted = this.brightness > 0 ? amount : 0;
   }
 
   /** Moves the light a step towards the latest measurement; `dt` is in seconds. */

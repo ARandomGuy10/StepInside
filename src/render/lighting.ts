@@ -143,7 +143,8 @@ export function addLighting(
   world.add(sun.target);
 
   const noon = new THREE.Color(scene.sun.color);
-  const lowSun = new THREE.Color('#ff9a52');
+  // Low sun is warm, but a patch of it on a white wall is pale gold, not orange paint.
+  const lowSun = new THREE.Color('#ffb57a');
   const dayFill = new THREE.Color(0xfff6ea);
   const duskFill = new THREE.Color('#e7b3a0');
   const nightFill = new THREE.Color('#5d6a8c');
@@ -165,9 +166,12 @@ export function addLighting(
     daylightNow = day;
     // Outdoor lamps come up as the light goes.
     setNight(1 - THREE.MathUtils.smoothstep(elevationDeg, -4, 8));
-    const warm = 1 - THREE.MathUtils.smoothstep(elevationDeg, 2, 25);
+    const warm = 1 - THREE.MathUtils.smoothstep(elevationDeg, 2, 18);
     sun.color.copy(noon).lerp(lowSun, warm);
-    sun.intensity = scene.sun.intensity * THREE.MathUtils.smoothstep(elevationDeg, -1, 10);
+    // Indoors the eye adjusts to the room, so a patch of sun on the floor is many times
+    // brighter than the walls around it. Raising the whole picture's brightness alone keeps
+    // the patch and the wall the same few shades apart; the sun is raised more.
+    sun.intensity = scene.sun.intensity * THREE.MathUtils.smoothstep(elevationDeg, -1, 10) * (1 + 0.8 * indoor);
     sun.castShadow = elevationDeg > -1;
     // Inside, the room's measured light takes over from the even, made-up fill.
     const made = 1 - 0.6 * indoor;
