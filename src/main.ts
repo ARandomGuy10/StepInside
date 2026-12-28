@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { CATALOGUE } from './core/catalogue';
 import {
-  addFurniture, colorOf, emptyRoom, footprint, materialOf, moveFurniture, paint, paintRoomWalls, putBack, raiseFurniture, resizeFurniture,
+  addFurniture, swapFurniture, colorOf, emptyRoom, footprint, materialOf, moveFurniture, paint, paintRoomWalls, putBack, raiseFurniture, resizeFurniture,
   resetLayout, resetPaint, roomAt, rotateFurniture, setIndoorFloors, setMaterial, setRoomWallsMaterial, takeOut, type PaintTarget,
 } from './core/edits';
 import { applyStyle, STYLES } from './core/styles';
@@ -500,12 +500,27 @@ function start(home: HomeEntry, scenes: readonly Scene[]): void {
       if (!room || !color) return;
       apply(setIndoorFloors(scene, room.floor?.material, color), 'Every room already has this floor.');
     },
-    applyStyle: (key, allFloors) => {
+    applyStyle: (key, scope) => {
       const style = STYLES.find((s) => s.key === key);
       if (!style) return;
-      const next = history.current.map((s, i) => (allFloors || i === level ? applyStyle(s, style) : s));
+      const room = scope === 'room' ? currentRoom() : undefined;
+      const next = history.current.map((s, i) => (scope === 'all' || i === level ? applyStyle(s, style, i === level ? room?.id : undefined) : s));
+      if (room && next[level] === now()) return panel.toast(`The ${room.name.toLowerCase()} already has this style.`);
       history.set(next);
-      panel.toast(`${style.name} style on ${allFloors && levels.length > 1 ? 'every floor' : 'this floor'}. Undo brings the old look back.`);
+      const where = room ? `the ${room.name.toLowerCase()}` : scope === 'all' && levels.length > 1 ? 'every floor' : 'this floor';
+      panel.toast(`${style.name} style on ${where}. Undo brings the old look back.`);
+    },
+    swap: (key) => {
+      const item = CATALOGUE.find((c) => c.key === key);
+      const old = selectedPiece();
+      if (!item || !old || !selectedId) return;
+      const result = swapFurniture(now(), selectedId, item);
+      const an = (name: string): string => `${/^[aeiou]/i.test(name) ? 'an' : 'a'} ${name.toLowerCase()}`;
+      if (apply(result.scene, `${an(item.name).replace(/^a/, 'A')} does not fit where the ${labelOf(old).toLowerCase()} stands. Make room, or pick a smaller piece.`) && result.id) {
+        selectedId = result.id;
+        refresh();
+        panel.toast(`Swapped the ${labelOf(old).toLowerCase()} for ${an(item.name)}. Undo swaps it back.`);
+      }
     },
     turn: (deltaDeg) => {
       if (selectedId) apply(rotateFurniture(now(), selectedId, deltaDeg), 'No space to turn it here.');
@@ -1022,6 +1037,7 @@ function start(home: HomeEntry, scenes: readonly Scene[]): void {
     box.focus();
     box.select();
   });
+  pieceButton('swap', 'Swap it for another piece', () => panel.startSwap());
   pieceButton('copy', 'Add another one like it', () => copySelected());
   pieceButton('remove', 'Take it out', () => panel.actions.takeOut());
   document.body.append(pieceTools);
@@ -3896,7 +3912,7 @@ function start(home: HomeEntry, scenes: readonly Scene[]): void {
   if (mac) keep.setItem('stepinside.lastHome', home.id);
 
   // Handy in the browser console, and used by the automated screenshots.
-  Object.assign(window, { walkthrough: { setMode, history, camera, controls, world, setTopView, setOrbit, orbit, goTo, planCamera: plan.camera, topCamera: topView.camera, startTour, stopTour, currentView, showView, plan, marker: topView.marker } });
+  Object.assign(window, { walkthrough: { setMode, editPiece, setLevel, history, camera, controls, world, setTopView, setOrbit, orbit, goTo, planCamera: plan.camera, topCamera: topView.camera, startTour, stopTour, currentView, showView, plan, marker: topView.marker } });
 }
 
 // The address picks the home: ?home=apartment. Without it, the start

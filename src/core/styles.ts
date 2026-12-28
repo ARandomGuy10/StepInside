@@ -307,9 +307,12 @@ function furnitureColor(style: Style, f: Furniture): string | undefined {
   return undefined;
 }
 
-/** Restyles every indoor room of a storey. Returns the same scene if nothing changes. */
-export function applyStyle(scene: Scene, style: Style): Scene {
-  const indoor = new Set(scene.rooms.filter(isIndoor).map((r) => r.id));
+/**
+ * Restyles every indoor room of a storey, or only `onlyRoom` when given.
+ * Returns the same scene if nothing changes.
+ */
+export function applyStyle(scene: Scene, style: Style, onlyRoom?: string): Scene {
+  const indoor = new Set(scene.rooms.filter((r) => isIndoor(r) && (!onlyRoom || r.id === onlyRoom)).map((r) => r.id));
   if (indoor.size === 0) return scene;
   const rooms = scene.rooms.map((room): Room => {
     if (!indoor.has(room.id)) return room;

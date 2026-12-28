@@ -11,7 +11,7 @@
  * Lengths in tools are always metres, on the plan: x to the right, y down
  * the page. The descriptions tell Claude which way that is on the compass.
  */
-import { addFurniture, moveFurniture, paint, paintRoomWalls, putBack, resizeFurniture, rotateFurniture, setMaterial, setRoomWallsMaterial, setIndoorFloors, takeOut, emptyRoom, type CatalogueItem } from '../core/edits';
+import { addFurniture, swapFurniture, moveFurniture, paint, paintRoomWalls, putBack, resizeFurniture, rotateFurniture, setMaterial, setRoomWallsMaterial, setIndoorFloors, takeOut, emptyRoom, type CatalogueItem } from '../core/edits';
 import { CATALOGUE } from '../core/catalogue';
 import { STYLES, applyStyle } from '../core/styles';
 import { FLOOR_MATERIALS, WALL_MATERIALS, type Furniture, type Room, type Scene } from '../core/scene';
@@ -136,9 +136,10 @@ function run(state: HomeState, name: string, args: Record<string, unknown>): Too
     }
     case 'apply_style': {
       const style = STYLES.find((s) => s.key === args.style) ?? refuse(`There is no style "${String(args.style)}". Keys: ${STYLES.map((s) => s.key).join(', ')}.`);
-      const next = state.scenes.map((s, i) => (args.all_floors === true || i === level ? applyStyle(s, style) : s));
-      if (next.every((s, i) => s === state.scenes[i])) return { text: 'The home already has that style.', isError: true };
-      return { text: `Applied ${style.name} to ${args.all_floors === true ? 'every floor' : state.home.floors[level]}.`, scenes: next };
+      const only = args.room !== undefined ? theRoom() : undefined;
+      const next = state.scenes.map((s, i) => (only ? (i === level ? applyStyle(s, style, only.id) : s) : args.all_floors === true || i === level ? applyStyle(s, style) : s));
+      if (next.every((s, i) => s === state.scenes[i])) return { text: only ? `${only.name} already has that style, or is outdoors.` : 'The home already has that style.', isError: true };
+      return { text: `Applied ${style.name} to ${only ? only.name : args.all_floors === true ? 'every floor' : state.home.floors[level]}.`, scenes: next };
     }
     case 'paint_piece': {
       const p = thePiece();
@@ -154,6 +155,14 @@ function run(state: HomeState, name: string, args: Record<string, unknown>): Too
       if (!result.id) return { text: `There is no space for a ${item.name.toLowerCase()} in ${r.name}.`, isError: true };
       const added = result.scene.furniture.find((f) => f.id === result.id)!;
       return { text: `Added ${item.name} as ${result.id} at ${pointText(added.position)}, turned ${added.rotationDeg}°.`, scenes: withScene(result.scene) };
+    }
+    case 'swap_piece': {
+      const p = movable(thePiece());
+      const item: CatalogueItem = CATALOGUE.find((c) => c.key === args.key) ?? refuse(`There is no "${String(args.key)}" in the catalogue. Call list_catalogue for the keys.`);
+      const result = swapFurniture(scene, p.id, item);
+      if (!result.id) return { text: `A ${item.name.toLowerCase()} does not fit where ${p.name ?? p.id} stands.`, isError: true };
+      const added = result.scene.furniture.find((f) => f.id === result.id)!;
+      return { text: `Swapped ${p.name ?? p.id} for ${item.name} (${result.id}) at ${pointText(added.position)}, turned ${added.rotationDeg}°.`, scenes: withScene(result.scene) };
     }
     case 'move_piece': {
       const p = movable(thePiece());

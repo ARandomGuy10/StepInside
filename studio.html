@@ -73,6 +73,7 @@
             <button id="btn-turn-90" title="Turn a quarter turn" data-icon="turn-right">90°</button>
             <button id="btn-raise" title="Hang it 5 cm higher" data-icon="up">Higher</button>
             <button id="btn-lower" title="Hang it 5 cm lower" data-icon="down">Lower</button>
+            <button id="btn-swap" title="Swap it for another piece from the catalogue, in the same spot" data-icon="swap">Swap</button>
             <button id="btn-save-piece" title="Keep this piece, with its size and colour, to use again in any room" data-icon="star">Keep</button>
             <button id="btn-take-out" class="quiet" title="Take this piece out of the home (Delete)" data-icon="remove">Take out</button>
           </div>
@@ -102,6 +103,7 @@
         <section>
           <h2>Add a piece</h2>
           <input id="catalogue-search" type="search" placeholder="Find a piece: sofa, lamp, bed…" autocomplete="off" />
+          <p id="swap-note" hidden><span></span><button type="button" id="btn-swap-cancel">Cancel</button></p>
           <div id="catalogue"></div>
           <p id="catalogue-none" class="muted" hidden>Nothing by that name yet.</p>
           <p class="muted">Click a card to add it in front of you, or drag it onto the floor. Sizes are the real piece. Paintings, mirrors and shelves hang on the nearest wall.</p>
@@ -148,8 +150,12 @@
       <div id="pane-style" class="pane" hidden>
         <section>
           <h2>Restyle in one click</h2>
-          <p class="muted">Changes the walls, floors, ceilings and furniture colours of every room. Furniture stays where it is, and outdoor spaces are left alone. Undo brings the old look back.</p>
-          <label id="style-scope" class="check"><input type="checkbox" id="style-all" checked /> All floors, not just this one</label>
+          <p class="muted">Changes the walls, floors, ceilings and furniture colours in one click. Furniture stays where it is, and outdoor spaces are left alone. Undo brings the old look back.</p>
+          <div id="style-scope" class="segments" role="group" aria-label="Restyle">
+            <button type="button" data-scope="room" title="Only the room you are working on">This room</button>
+            <button type="button" data-scope="floor" title="Every room of the floor on screen">This floor</button>
+            <button type="button" data-scope="all" class="active" title="Every room of every floor">Whole home</button>
+          </div>
           <div id="styles"></div>
         </section>
         <section class="grow">

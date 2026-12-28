@@ -389,6 +389,24 @@ export function addFurniture(scene: Scene, item: CatalogueItem, near: Point, rot
   return { scene: { ...scene, furniture: [...scene.furniture, piece] }, id };
 }
 
+/**
+ * Swaps a piece for another from the catalogue: the new one stands where
+ * the old one stood, turned the same way, in the same room, as close to
+ * the same spot as it fits. Returns the new scene and the new piece's id,
+ * or the same scene when it does not fit anywhere near.
+ */
+export function swapFurniture(scene: Scene, id: string, item: CatalogueItem): { scene: Scene; id?: string } {
+  const old = scene.furniture.find((f) => f.id === id);
+  if (!old || old.fixed || old.removed) return { scene };
+  const without: Scene = { ...scene, furniture: scene.furniture.filter((f) => f.id !== id) };
+  const result = addFurniture(without, item, old.position, old.rotationDeg, item.mount === 'wall' ? undefined : old.room);
+  if (!result.id) return { scene };
+  // The new piece takes the old one's place in the list, so it draws and lists where the old one did.
+  const added = result.scene.furniture.find((f) => f.id === result.id)!;
+  const furniture = scene.furniture.map((f) => (f.id === id ? added : f));
+  return { scene: { ...scene, furniture }, id: result.id };
+}
+
 /** Takes out every piece in one room. */
 export function emptyRoom(scene: Scene, roomId: string): Scene {
   const goes = (f: Furniture): boolean => f.room === roomId && !f.removed && !f.fixed;

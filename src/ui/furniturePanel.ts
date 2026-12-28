@@ -1,4 +1,5 @@
 import { CATALOGUE, GROUPS } from '../core/catalogue';
+import './restyle.css';
 import { TIGHT, OPEN_FLOOR } from '../core/fit';
 import { formatLength, formatSize, type Units } from '../core/measure';
 import type { Furniture, Room, Scene } from '../core/scene';
@@ -31,6 +32,8 @@ export interface PanelActions {
   takeOut(): void;
   putBack(id: string): void;
   add(key: string): void;
+  /** Puts a catalogue piece in place of the selected one. */
+  swap(key: string): void;
   emptyRoom(): void;
   reset(): void;
   /** `done` is false while the colour picker is still being dragged. */
@@ -43,7 +46,8 @@ export interface PanelActions {
   /** Gives every indoor floor of this storey the picked floor's material and colour. */
   setIndoorFloors(): void;
   /** Restyles this floor, or the whole home when `allFloors` is set. */
-  applyStyle(key: string, allFloors: boolean): void;
+  /** Restyles the room being worked on, the floor on screen, or every floor. */
+  applyStyle(key: string, scope: StyleScope): void;
   save(): void;
   /** Called with the text of a file the user chose to load. */
   load(text: string): void;
@@ -51,6 +55,9 @@ export interface PanelActions {
   redo(): void;
   toggleTopView(): void;
 }
+
+/** How much of the home a style changes. */
+export type StyleScope = 'room' | 'floor' | 'all';
 
 export interface PanelState {
   scene: Scene;
@@ -95,6 +102,13 @@ export class FurniturePanel {
   /** The units the size boxes were last filled in. */
   private sizeUnits: Units = 'cm';
   private drawingKey = '';
+  /** What a style changes, as picked; "room" falls back to the floor when no room is open. */
+  private styleScope: StyleScope = 'all';
+  private hasRoom = false;
+  private hasStoreys = true;
+  /** True while the next catalogue card swaps the selected piece instead of adding one. */
+  private swapping = false;
+  private selectedModel: { name: string; group?: string } | undefined;
 
   constructor(readonly actions: PanelActions) {
     const on = (id: string, run: () => void): void => {
@@ -110,7 +124,14 @@ export class FurniturePanel {
     on('btn-material-room', () => actions.setRoomWallsMaterial(this.wallMaterial));
     on('btn-material-floors', () => actions.setIndoorFloors());
 
-    const allFloors = byId<HTMLInputElement>('style-all');
+    const scopeButtons = [...byId('style-scope').querySelectorAll<HTMLButtonElement>('button')];
+    for (const b of scopeButtons) {
+      b.addEventListener('click', () => {
+        this.styleScope = b.dataset.scope as StyleScope;
+        this.showScope();
+        b.blur();
+      });
+    }
     byId('styles').replaceChildren(
       ...STYLES.map((style) => {
         const button = document.createElement('button');
@@ -129,7 +150,7 @@ export class FurniturePanel {
         about.textContent = style.about;
         button.append(strip, name, about);
         button.addEventListener('click', () => {
-          actions.applyStyle(style.key, allFloors.checked);
+          actions.applyStyle(style.key, this.effectiveScope());
           button.blur();
         });
         return button;
@@ -142,6 +163,8 @@ export class FurniturePanel {
     on('btn-raise', () => actions.raise(0.05));
     on('btn-lower', () => actions.raise(-0.05));
     on('btn-take-out', () => actions.takeOut());
+    on('btn-swap', () => this.startSwap());
+    on('btn-swap-cancel', () => this.stopSwap());
     on('btn-empty', () => actions.emptyRoom());
     on('btn-reset', () => actions.reset());
     on('btn-undo', () => actions.undo());
@@ -214,6 +237,53 @@ export class FurniturePanel {
     });
   }
 
+  private effectiveScope(): StyleScope {
+    if (this.styleScope === 'room' && !this.hasRoom) return 'floor';
+    if (this.styleScope === 'all' && !this.hasStoreys) return 'floor';
+    return this.styleScope;
+  }
+
+  /** The scope buttons: This room only when a room is open, Whole home only with more than one floor. */
+  private showScope(): void {
+    const scope = this.effectiveScope();
+    for (const b of byId('style-scope').querySelectorAll<HTMLButtonElement>('button')) {
+      const s = b.dataset.scope as StyleScope;
+      b.hidden = (s === 'room' && !this.hasRoom) || (s === 'all' && !this.hasStoreys);
+      b.classList.toggle('active', s === scope);
+      b.setAttribute('aria-pressed', String(s === scope));
+    }
+  }
+
+  /** Swapping starts: the next card clicked takes the selected piece's place. */
+  startSwap(): void {
+    if (!this.selectedModel) return;
+    this.swapping = true;
+    this.showSwap();
+    byId('swap-note').scrollIntoView({ block: 'start', behavior: 'smooth' });
+  }
+
+  stopSwap(): void {
+    this.swapping = false;
+    byId('swap-note').hidden = true;
+    byId('catalogue').classList.remove('swapping');
+    for (const c of document.querySelectorAll('#catalogue .same-shelf')) c.classList.remove('same-shelf');
+  }
+
+  get isSwapping(): boolean {
+    return this.swapping;
+  }
+
+  private showSwap(): void {
+    const note = byId('swap-note');
+    note.hidden = false;
+    note.querySelector('span')!.textContent = `Pick what goes in place of the ${this.selectedModel?.name.toLowerCase() ?? 'piece'}.`;
+    byId('catalogue').classList.add('swapping');
+    const group = this.selectedModel?.group;
+    for (const shelf of document.querySelectorAll<HTMLElement>('#catalogue .shelf')) {
+      for (const c of shelf.querySelectorAll('.cat-card')) c.classList.toggle('same-shelf', !!group && shelf.dataset.group === group);
+    }
+  }
+
   /** The catalogue as cards on shelves. Rebuilt when the units change, so sizes read right. */
   private buildCatalogue(units: Units): void {
     this.catalogueUnits = units;
@@ -244,7 +314,12 @@ export class FurniturePanel {
           size.textContent = item.mount === 'wall' ? formatSize(w, h, units) : formatSize(w, d, units);
           card.append(picture, name, size);
           card.addEventListener('click', () => {
-            this.actions.add(item.key);
+            if (this.swapping) {
+              this.stopSwap();
+              this.actions.swap(item.key);
+            } else {
+              this.actions.add(item.key);
+            }
             card.blur();
           });
           card.addEventListener('dragstart', (e) => {
@@ -402,7 +477,13 @@ export class FurniturePanel {
     byId('pane-paint').hidden = state.mode !== 'paint';
     byId('tab-style').classList.toggle('active', state.mode === 'style');
     byId('pane-style').hidden = state.mode !== 'style';
-    byId('style-scope').hidden = !state.storeys;
+    this.hasRoom = !!state.room;
+    this.hasStoreys = state.storeys;
+    this.showScope();
+    const piece = selected && !selected.fixed ? selected : undefined;
+    this.selectedModel = piece ? { name: labelOf(piece), group: CATALOGUE.find((c) => c.model === piece.model)?.group } : undefined;
+    if (this.swapping && (!piece || state.mode !== 'furniture')) this.stopSwap();
+    else if (this.swapping) this.showSwap();
 
     const name = byId('selected-name');
     name.textContent = selected

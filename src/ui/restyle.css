@@ -1,0 +1,62 @@
+/* Restyle scope, Swap, and the other quick ways to change a home. */
+
+#style-scope.segments {
+  display: grid;
+  grid-auto-columns: 1fr;
+  grid-auto-flow: column;
+  gap: 2px;
+  margin: 8px 0 10px;
+  padding: 2px;
+  border: 1px solid var(--panel-line);
+  border-radius: 6px;
+  background: oklch(0.2 0.009 70);
+}
+
+#panel #style-scope.segments button {
+  min-height: 26px;
+  padding: 2px 8px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-soft);
+  font-size: 12px;
+  font-weight: 600;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+#panel #style-scope.segments button:hover:not(.active) {
+  background: var(--panel-raised);
+  color: var(--text);
+}
+
+#panel #style-scope.segments button.active {
+  background: var(--lime);
+  color: var(--soot);
+}
+
+/* Swapping: the catalogue says what the next card does. */
+#swap-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--lime);
+  border-radius: 6px;
+  color: var(--text);
+  font-size: 12px;
+}
+
+#swap-note span {
+  flex: 1;
+}
+
+#panel #swap-note button {
+  min-height: 22px;
+  padding: 0 8px;
+  font-size: 12px;
+}
+
+#panel #catalogue.swapping .cat-card.same-shelf {
+  box-shadow: inset 0 0 0 2px var(--lime);
+}

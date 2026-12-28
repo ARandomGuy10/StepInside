@@ -196,6 +196,8 @@ export function connectAssistant(host: AssistantHost): void {
     current = null;
     activity = bubble('note', 'Thinking…');
     setBusy(true);
+    // Everything Claude changes in one answer undoes as one step.
+    host.history.beginGesture();
     bridge.assistant.send(words, context());
   }
 
@@ -209,11 +211,12 @@ export function connectAssistant(host: AssistantHost): void {
       activity.textContent = e.text;
       scrollDown();
     } else if (e.type === 'done') {
+      host.history.endGesture();
       activity?.remove();
       activity = null;
       if (e.error) bubble('note', e.error).classList.add('error');
       else if (changes > 0) {
-        bubble('note', `${changes} ${changes === 1 ? 'change' : 'changes'} on screen. Undo takes ${changes === 1 ? 'it' : 'them'} back; Keep in the panel saves ${changes === 1 ? 'it' : 'them'}.`).classList.add('changed');
+        bubble('note', `${changes} ${changes === 1 ? 'change' : 'changes'} on screen. One Undo (⌘Z) takes back this whole answer; Keep in the panel saves it.`).classList.add('changed');
       }
       if (!current && !e.error && changes === 0) bubble('note', 'Done.');
       setBusy(false);
@@ -237,7 +240,7 @@ export function connectAssistant(host: AssistantHost): void {
     };
     const out = runTool(state, call.name, call.args);
     if (out.scenes) {
-      host.history.set(out.scenes);
+      host.history.preview(out.scenes);
       changes++;
     }
     if (out.show) host.show(out.show.level, out.show.room);

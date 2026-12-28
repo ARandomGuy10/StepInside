@@ -51,6 +51,7 @@ const ACTIVITY: Record<string, string> = {
   apply_style: 'Restyling',
   paint_piece: 'Recolouring a piece',
   add_piece: 'Adding a piece',
+  swap_piece: 'Swapping a piece',
   move_piece: 'Moving a piece',
   turn_piece: 'Turning a piece',
   resize_piece: 'Resizing a piece',
