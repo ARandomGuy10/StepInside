@@ -33,6 +33,7 @@ export const TOOLS: readonly ToolSpec[] = [
   { name: 'list_catalogue', changes: false, description: 'The pieces that can be added, with their keys and real sizes (width, height, depth in metres).', params: {} },
   { name: 'list_styles', changes: false, description: 'The ready-made whole-home styles and the floor and wall materials.', params: {} },
   { name: 'show_room', changes: false, description: 'Shows one room on its own on the plan, so the owner sees what you are changing. Use it before changing a room the owner is not already looking at.', params: { floor, room } },
+  { name: 'look', changes: false, description: 'A picture of the view on screen right now, as the owner sees it. Use it to judge how a room looks, to check a change, or to see what "this" means. Call show_room first to look at a room the owner is not looking at.', params: {} },
   { name: 'show_floor', changes: false, description: 'Shows the plan of one floor.', params: { floor: { ...floor, optional: false } } },
 
   { name: 'paint_walls', changes: true, description: 'Paints every wall of a room, or one wall with `wall`.', params: { floor, room, color, wall: { ...edge, optional: true } } },

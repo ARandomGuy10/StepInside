@@ -5,7 +5,7 @@
 // in the page's code). When Claude calls one, the call is passed to the window, which carries it out on
 // the home on screen (src/assistant/tools.ts) and answers with what happened. A conversation is kept
 // by its session id, so each message only waits for Claude Code to start, and New conversation forgets it.
-import { createSdkMcpServer, query, tool, type SDKMessage } from '@anthropic-ai/claude-agent-sdk';
+import { createSdkMcpServer, query, tool, type SDKMessage, type SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
 import { TOOLS, type ParamSpec, type ToolSpec } from '../../src/assistant/specs';
 import type { ClaudeStatus } from './claude';
@@ -16,9 +16,27 @@ export type AssistantEvent =
   | { type: 'status'; text: string }
   | { type: 'done'; error?: string };
 
+/** A picture: one the owner attached, or the view on screen. Base64 without the data: prefix. */
+export interface AssistantImage {
+  mediaType: 'image/jpeg' | 'image/png' | 'image/webp' | 'image/gif';
+  data: string;
+}
+
 export interface ToolResult {
   text: string;
   isError?: boolean;
+  /** A picture that goes back to Claude with the text, such as the view from look. */
+  image?: AssistantImage;
+}
+
+const MEDIA = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif']);
+/** Keeps only well-formed pictures, at most `max`, each under about 5 MB. */
+export function cleanImages(images: unknown, max = 6): AssistantImage[] {
+  if (!Array.isArray(images)) return [];
+  return images
+    .filter((i): i is AssistantImage => !!i && typeof i === 'object' && MEDIA.has((i as AssistantImage).mediaType) && typeof (i as AssistantImage).data === 'string' && (i as AssistantImage).data.length > 0 && (i as AssistantImage).data.length < 7_000_000)
+    .slice(0, max)
+    .map((i) => ({ mediaType: i.mediaType, data: i.data }));
 }
 
 export const SYSTEM_PROMPT = `You are the design assistant inside Step Inside, a Mac app where the owner walks through a 3D model of their home and redesigns it. The owner is usually designing a house that is not built yet.
@@ -33,6 +51,11 @@ How to work:
 - If a tool refuses, say why in plain words and try a sensible alternative once.
 - Answer questions about the home (sizes, sun, which room is where) from what the tools tell you. Never claim a change you did not make.
 
+Seeing:
+- look gives you a picture of the view on screen. Use it when the owner asks how something looks or what isn't working, when they say "this" or "here", and once after a big change to check it. Speak as a designer: what works, what doesn't, and the change you'd make.
+- The owner may attach pictures: a room they like, a material, a piece of furniture, or a floor plan. To match a room to a picture, first say in a line what you see (palette, materials, style, key pieces), then change the home with the tools: colours taken from the picture, the nearest floor and wall materials, furniture recoloured or swapped. Say what the app can't do (a pattern, a material it doesn't have).
+- <screen> may say what is in the middle of the view; "this wall" or "that sofa" usually means it.
+
 When you are done, say what changed in one to three short sentences, or a short list. No headings, no preamble.`;
 
 /** What the owner sees while Claude works, from the tool it calls. */
@@ -43,6 +66,7 @@ const ACTIVITY: Record<string, string> = {
   list_styles: 'Looking at the styles',
   show_room: 'Showing the room',
   show_floor: 'Showing the floor',
+  look: 'Looking at the view',
   paint_walls: 'Painting the walls',
   paint_floor: 'Changing the floor',
   paint_ceiling: 'Painting the ceiling',
@@ -123,12 +147,19 @@ export function createAssistant(deps: AssistantDeps) {
       tools: TOOLS.map((spec) =>
         tool(spec.name, spec.description, shapeOf(spec), async (args) => {
           const r = await deps.callTool(spec.name, args as Record<string, unknown>);
-          return { content: [{ type: 'text' as const, text: r.text }], ...(r.isError ? { isError: true } : {}) };
+          const image = cleanImages(r.image ? [r.image] : [])[0];
+          return {
+            content: [
+              { type: 'text' as const, text: r.text },
+              ...(image ? [{ type: 'image' as const, data: image.data, mimeType: image.mediaType }] : []),
+            ],
+            ...(r.isError ? { isError: true } : {}),
+          };
         }),
       ),
     });
 
-  async function send(text: string, context: string): Promise<void> {
+  async function send(text: string, context: string, images: AssistantImage[] = []): Promise<void> {
     if (abort) return deps.emit({ type: 'done', error: 'Claude is still answering the last message.' });
     abort = new AbortController();
     const mine = abort;
@@ -137,7 +168,24 @@ export function createAssistant(deps: AssistantDeps) {
       const found = await deps.status();
       if (!found.found || !found.path) throw new Error('Claude Code is not installed (ENOENT).');
       deps.emit({ type: 'status', text: sessionId ? 'Thinking…' : 'Starting Claude Code…' });
-      const prompt = `<screen>\n${context}\n</screen>\n\n${text}`;
+      const words = `<screen>\n${context}\n</screen>\n\n${text}`;
+      const pictures = cleanImages(images);
+      // With pictures, the message is content blocks: the pictures first, then the words.
+      const prompt: string | AsyncIterable<SDKUserMessage> = pictures.length
+        ? (async function* () {
+            yield {
+              type: 'user',
+              parent_tool_use_id: null,
+              message: {
+                role: 'user',
+                content: [
+                  ...pictures.map((p) => ({ type: 'image' as const, source: { type: 'base64' as const, media_type: p.mediaType, data: p.data } })),
+                  { type: 'text' as const, text: words },
+                ],
+              },
+            } as SDKUserMessage;
+          })()
+        : words;
       const q = run({
         prompt,
         options: {

@@ -9,12 +9,17 @@
   "mac": {
     "icon": "icon.png",
     "category": "public.app-category.graphics-design",
-    "target": ["dmg"],
+    "target": [
+      "dmg"
+    ],
     "identity": "-",
     "hardenedRuntime": false,
     "darkModeSupport": true,
     "extendInfo": {
-      "NSDocumentsFolderUsageDescription": "Step Inside keeps your homes, pictures and drawings in Documents › Step Inside."
+      "NSDocumentsFolderUsageDescription": "Step Inside keeps your homes, pictures and drawings in Documents \u203a Step Inside.",
+      "NSCameraUsageDescription": "Step Inside uses the camera, or your iPhone nearby, to take a photo of a room or a piece you like for Claude to match.",
+      "NSMicrophoneUsageDescription": "Step Inside listens while you hold the Talk key, so you can tell Claude what to change as you walk through.",
+      "NSSpeechRecognitionUsageDescription": "Step Inside turns what you say while holding the Talk key into words for Claude, on this Mac."
     }
   },
   "dmg": {

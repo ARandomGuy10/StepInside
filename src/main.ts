@@ -77,6 +77,8 @@ function start(home: HomeEntry, scenes: readonly Scene[]): void {
   let directions = false;
   let facings = new Map<string, RoomFacing>();
   let snapNext = false;
+  /** Waiting for the next frame, for Claude's look at the view: each gets a copy of it. */
+  const viewWanted: ((view: HTMLCanvasElement) => void)[] = [];
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.shadowMap.enabled = true;
@@ -89,6 +91,9 @@ function start(home: HomeEntry, scenes: readonly Scene[]): void {
   const touchShadows = (): void => { shadowsUntil = performance.now() + 1500; };
   // A held pointer may be dragging a piece of furniture.
   window.addEventListener('pointermove', (e) => { if (e.buttons) touchShadows(); }, { passive: true });
+  /** Where the mouse last was over the view, for Claude's "this" and "that". */
+  let pointerAt: { clientX: number; clientY: number; time: number } | null = null;
+  canvas.addEventListener('pointermove', (e) => (pointerAt = { clientX: e.clientX, clientY: e.clientY, time: performance.now() }), { passive: true });
   for (const kind of ['pointerup', 'keyup', 'drop', 'change', 'input', 'click']) window.addEventListener(kind, touchShadows, { passive: true });
   // Neutral tone mapping (Khronos PBR Neutral) keeps a paint's colour as it is on the
   // swatch, where ACES, made for films, greys whites and pulls colours towards orange.
@@ -3885,6 +3890,14 @@ function start(home: HomeEntry, scenes: readonly Scene[]): void {
       composer.render();
     }
     watchSpeed(began);
+    if (viewWanted.length) {
+      // Copied in the same breath as it is drawn, before the browser clears it.
+      const copy = document.createElement('canvas');
+      copy.width = canvas.width;
+      copy.height = canvas.height;
+      copy.getContext('2d')!.drawImage(canvas, 0, 0);
+      for (const give of viewWanted.splice(0)) give(copy);
+    }
     if (snapNext) {
       // The picture is read in the same breath as it is drawn, before the browser clears it.
       snapNext = false;
@@ -3961,7 +3974,36 @@ function start(home: HomeEntry, scenes: readonly Scene[]): void {
       else if (alone) leaveRoom();
     },
     toast: (text) => panel.toast(text),
+    look: () => new Promise((give) => viewWanted.push(give)),
+    pointing: () => {
+      const side = document.getElementById('panel')!.getBoundingClientRect().right;
+      const lines: string[] = [];
+      const say = (label: string, at: { clientX: number; clientY: number } | null): void => {
+        const t = at ? pickSurface(at) : undefined;
+        if (t) lines.push(`${label}: ${describeTarget(t)}`);
+      };
+      say('Under the pointer', !controls.locked && pointerAt && performance.now() - pointerAt.time < 60_000 ? pointerAt : null);
+      say('In the middle of the view', controls.locked ? { clientX: innerWidth / 2, clientY: innerHeight / 2 } : { clientX: (side + innerWidth) / 2, clientY: innerHeight / 2 });
+      return lines;
+    },
   });
+  /** A surface or piece in words for Claude, with the ids its tools take. */
+  function describeTarget(t: PaintTarget): string {
+    const scene = now();
+    const roomName = (id: string): string => scene.rooms.find((r) => r.id === id)?.name ?? id;
+    switch (t.kind) {
+      case 'furniture': {
+        const f = scene.furniture.find((x) => x.id === t.id);
+        return f ? `piece ${f.id} (${labelOf(f)}) in ${roomName(f.room)}` : `piece ${t.id}`;
+      }
+      case 'wall':
+        return `wall ${t.edge} of ${roomName(t.room)} (room ${t.room})`;
+      case 'solid':
+        return `solid ${t.id}`;
+      default:
+        return `${t.kind} of ${roomName(t.room)} (room ${t.room})`;
+    }
+  }
   if (mac) keep.setItem('stepinside.lastHome', home.id);
 
   // Handy in the browser console, and used by the automated screenshots.

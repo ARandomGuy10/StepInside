@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { activityOf, createAssistant, explain, shapeOf, type AssistantEvent } from '../src/assistant';
+import { activityOf, cleanImages, createAssistant, explain, shapeOf, type AssistantEvent } from '../src/assistant';
 import { TOOLS } from '../../src/assistant/specs';
 
 /** Stands in for Claude Code: replays messages, and calls one tool through the server it was given. */
@@ -98,5 +98,24 @@ describe('a conversation', () => {
     a = base(query, events);
     await a.send('hi', '');
     expect(events.at(-1)).toEqual({ type: 'done', error: 'Stopped before Claude answered.' });
+  });
+
+  it('sends attached pictures ahead of the words', async () => {
+    const events: AssistantEvent[] = [];
+    const { query, calls } = fakeQuery(async function* () {
+      yield { type: 'result', subtype: 'success', is_error: false, session_id: 's', result: '' };
+    });
+    await base(query, events).send('Like this', 'Home: X', [{ mediaType: 'image/jpeg', data: 'AAAA' }]);
+    const messages = [];
+    for await (const m of calls[0].prompt as AsyncIterable<any>) messages.push(m);
+    expect(messages).toHaveLength(1);
+    const content = messages[0].message.content;
+    expect(content[0]).toEqual({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: 'AAAA' } });
+    expect(content[1].text).toContain('Like this');
+  });
+
+  it('keeps only real pictures', () => {
+    expect(cleanImages([{ mediaType: 'image/jpeg', data: 'AA' }, { mediaType: 'text/html', data: 'x' }, null, 'x'])).toEqual([{ mediaType: 'image/jpeg', data: 'AA' }]);
+    expect(cleanImages('nope')).toEqual([]);
   });
 });

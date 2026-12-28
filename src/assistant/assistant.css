@@ -1,0 +1,157 @@
+/* Ask Claude: pictures, the camera, and the tools beside the box. */
+
+#assistant form {
+  align-items: flex-end;
+}
+
+.assistant-tools {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+#assistant .assistant-tool {
+  min-width: 32px;
+  min-height: 32px;
+  padding: 4px;
+  color: oklch(0.8 0.008 80);
+}
+
+#assistant .assistant-tool.on {
+  background: var(--line);
+  color: white;
+}
+
+.assistant-box {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.assistant-box textarea {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.assistant-attachments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.assistant-attachments[hidden] {
+  display: none;
+}
+
+.assistant-attachments .tile {
+  position: relative;
+  width: 56px;
+  height: 56px;
+  border-radius: 6px;
+  overflow: hidden;
+  background: oklch(0.2 0.008 70);
+}
+
+.assistant-attachments img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+#assistant .assistant-attachments button {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  min-width: 20px;
+  min-height: 20px;
+  padding: 2px;
+  border-radius: 50%;
+  background: oklch(0.15 0.008 70 / 0.8);
+}
+
+#assistant .assistant-attachments button .icon {
+  width: 12px;
+  height: 12px;
+}
+
+.assistant-log .msg .pictures {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px;
+  margin-bottom: 6px;
+}
+
+.assistant-log .msg .pictures img {
+  max-width: 140px;
+  max-height: 110px;
+  border-radius: 6px;
+  display: block;
+}
+
+.assistant-log .you:has(.pictures):not(:has(p)) {
+  padding: 4px;
+  background: transparent;
+}
+
+#assistant.drop {
+  outline: 2px dashed var(--line-bright, var(--line));
+  outline-offset: -4px;
+}
+
+/* The camera, over the card, which grows to hold it. */
+#assistant.with-camera {
+  min-height: min(460px, calc(100vh - 120px));
+}
+
+#assistant .assistant-camera button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.assistant-camera {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  background: var(--panel);
+}
+
+.assistant-camera video {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  border-radius: 6px;
+  background: black;
+  object-fit: contain;
+}
+
+.assistant-camera p {
+  margin: 0;
+  color: oklch(0.72 0.008 80);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.assistant-camera .row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.assistant-camera select {
+  flex: 1;
+  min-width: 0;
+  min-height: 30px;
+  border: 1px solid var(--panel-edge);
+  border-radius: var(--radius);
+  background: oklch(0.2 0.008 70);
+  color: inherit;
+  font: inherit;
+}

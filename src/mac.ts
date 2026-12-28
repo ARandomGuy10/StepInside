@@ -19,9 +19,17 @@ export interface ToolCall {
   args: Record<string, unknown>;
 }
 
+/** A picture for Claude, as base64 without the data: prefix. */
+export interface AssistantImage {
+  mediaType: 'image/jpeg' | 'image/png' | 'image/webp' | 'image/gif';
+  data: string;
+}
+
 export interface ToolResult {
   text: string;
   isError?: boolean;
+  /** A picture to show Claude with the answer, such as the view on screen. */
+  image?: AssistantImage;
 }
 
 /** What the app found of Claude Code on this Mac. */
@@ -45,7 +53,7 @@ export interface MacBridge {
   assistant: {
     status(refresh?: boolean): Promise<ClaudeStatus>;
     /** Starts an answer. Events arrive through onEvent until one of type "done". */
-    send(text: string, context: string): void;
+    send(text: string, context: string, images?: AssistantImage[]): void;
     stop(): void;
     /** Forgets the conversation, so the next message starts a new one. */
     reset(): void;

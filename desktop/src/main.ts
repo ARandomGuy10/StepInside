@@ -10,7 +10,7 @@ import { existsSync, mkdirSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
 import { basename, extname, join, normalize, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { createAssistant, type AssistantEvent, type ToolResult } from './assistant';
+import { cleanImages, createAssistant, type AssistantEvent, type ToolResult } from './assistant';
 import { claudeFinder } from './claude';
 import { createStore } from './store';
 
@@ -53,7 +53,9 @@ const callTool = (name: string, args: Record<string, unknown>): Promise<ToolResu
     });
     win.webContents.send('assistant:tool', { id, name, args });
   });
-ipcMain.on('assistant:tool-result', (_e, id: number, result: ToolResult) => pending.get(id)?.({ text: String(result?.text ?? ''), isError: !!result?.isError }));
+ipcMain.on('assistant:tool-result', (_e, id: number, result: ToolResult) =>
+  pending.get(id)?.({ text: String(result?.text ?? ''), isError: !!result?.isError, image: cleanImages(result?.image ? [result.image] : [])[0] }),
+);
 
 const emit = (event: AssistantEvent): void => {
   if (win && !win.isDestroyed()) win.webContents.send('assistant:event', event);
@@ -67,7 +69,7 @@ const assistant = createAssistant({
 });
 
 ipcMain.handle('assistant:status', (_e, refresh: boolean) => claude.status(!!refresh));
-ipcMain.on('assistant:send', (_e, text: string, context: string) => void assistant.send(String(text), String(context)));
+ipcMain.on('assistant:send', (_e, text: string, context: string, images: unknown) => void assistant.send(String(text), String(context), cleanImages(images)));
 ipcMain.on('assistant:stop', () => assistant.stop());
 ipcMain.on('assistant:reset', () => assistant.reset());
 

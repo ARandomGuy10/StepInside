@@ -13,6 +13,8 @@ import type { HomeEntry } from '../homes';
 import { mac, type AssistantEvent, type ClaudeStatus } from '../mac';
 import { icon } from '../ui/icons';
 import { runTool, type HomeState } from './tools';
+import { Attachments, openCamera, pictureOf, type Picture } from './pictures';
+import './assistant.css';
 
 export interface AssistantHost {
   home: HomeEntry;
@@ -24,9 +26,14 @@ export interface AssistantHost {
   /** Puts a floor, or one room of it, on screen. */
   show(level: number, room?: string): void;
   toast(text: string): void;
+  /** A picture of the view on screen, as a canvas, drawn on the next frame. */
+  look(): Promise<HTMLCanvasElement>;
+  /** What the owner is pointing at and what is in the middle of the view, in words for Claude. */
+  pointing(): string[];
 }
 
 const IDEAS = [
+  'What isn\'t working in this room?',
   'Make the living room feel warmer',
   'Restyle the whole house in Japandi',
   'Add a reading chair to the master bedroom',
@@ -78,7 +85,30 @@ export function connectAssistant(host: AssistantHost): void {
   const send = document.createElement('button');
   send.type = 'submit';
   send.className = 'assistant-send';
-  form.append(input, send);
+  const tool = (name: string, title: string): HTMLButtonElement => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'assistant-tool';
+    b.title = title;
+    b.setAttribute('aria-label', title);
+    b.append(icon(name));
+    return b;
+  };
+  const attach = tool('image', 'Attach a photo: a room you like, a sofa, a tile, or a floor plan. You can also drop or paste one.');
+  const camera = tool('take-photo', 'Take a photo with your iPhone or the Mac\'s camera');
+  const files = document.createElement('input');
+  files.type = 'file';
+  files.accept = 'image/*';
+  files.multiple = true;
+  files.hidden = true;
+  const tray = new Attachments();
+  const box = document.createElement('div');
+  box.className = 'assistant-box';
+  const tools = document.createElement('div');
+  tools.className = 'assistant-tools';
+  tools.append(attach, camera);
+  box.append(tray.el, input);
+  form.append(tools, box, send, files);
   card.append(head, log, form);
   document.body.append(open, card);
 
@@ -103,9 +133,20 @@ export function connectAssistant(host: AssistantHost): void {
   };
   setBusy(false);
 
-  const bubble = (who: 'you' | 'claude' | 'note', text = ''): HTMLElement => {
+  const bubble = (who: 'you' | 'claude' | 'note', text = '', pictures: readonly Picture[] = []): HTMLElement => {
     const el = document.createElement('div');
     el.className = `msg ${who}`;
+    if (pictures.length) {
+      const row = document.createElement('div');
+      row.className = 'pictures';
+      for (const p of pictures) {
+        const img = document.createElement('img');
+        img.src = p.url;
+        img.alt = '';
+        row.append(img);
+      }
+      el.append(row);
+    }
     if (text) write(el, text);
     log.append(el);
     scrollDown();
@@ -181,15 +222,17 @@ export function connectAssistant(host: AssistantHost): void {
       `Room on its own: ${host.room() ?? 'none'}`,
       `Mode: ${host.mode()}`,
       `Selected piece: ${host.selected() ?? 'none'}`,
+      ...host.pointing(),
     ];
     return lines.join('\n');
   }
 
   function ask(text: string): void {
-    const words = text.trim();
+    const pictures = tray.count ? tray.take() : [];
+    const words = text.trim() || (pictures.length ? 'Make the room on screen look like this.' : '');
     if (!words || busy) return;
     log.querySelector('.assistant-ideas')?.remove();
-    bubble('you', words);
+    bubble('you', text.trim(), pictures);
     input.value = '';
     fit();
     changes = 0;
@@ -198,7 +241,7 @@ export function connectAssistant(host: AssistantHost): void {
     setBusy(true);
     // Everything Claude changes in one answer undoes as one step.
     host.history.beginGesture();
-    bridge.assistant.send(words, context());
+    bridge.assistant.send(words, context(), pictures.map(({ mediaType, data }) => ({ mediaType, data })));
   }
 
   bridge.assistant.onEvent((e: AssistantEvent) => {
@@ -225,6 +268,12 @@ export function connectAssistant(host: AssistantHost): void {
   });
 
   bridge.assistant.onToolCall(async (call) => {
+    if (call.name === 'look') {
+      const view = await Promise.race([host.look(), new Promise<null>((r) => setTimeout(() => r(null), 5000))]);
+      if (!view) return { text: 'The view did not draw. Try again in a moment.', isError: true };
+      const p = await pictureOf(view, 1280);
+      return { text: 'The view on screen now. Room names and sizes are not drawn in it; get_home has them.', image: { mediaType: p.mediaType, data: p.data } };
+    }
     const state: HomeState = {
       home: {
         title: host.home.title,
@@ -266,6 +315,52 @@ export function connectAssistant(host: AssistantHost): void {
     }
   });
   input.addEventListener('keyup', (e) => e.stopPropagation());
+  tray.onChange(() => {
+    input.placeholder = tray.count ? 'What should change? (or just send: match this)' : 'What should change?';
+    scrollDown();
+  });
+  const added = (n: number): void => {
+    if (!n) host.toast('That is not a picture Step Inside can read. Try a JPEG or PNG.');
+    input.focus();
+  };
+  attach.addEventListener('click', () => files.click());
+  files.addEventListener('change', () => {
+    const chosen = [...(files.files ?? [])];
+    files.value = '';
+    void tray.addFiles(chosen).then(added);
+  });
+  camera.addEventListener('click', () => {
+    openCamera(
+      card,
+      (p) => {
+        tray.add(p);
+        input.focus();
+      },
+      (why) => bubble('note', why).classList.add('error'),
+    );
+  });
+  input.addEventListener('paste', (e) => {
+    const pics = [...(e.clipboardData?.files ?? [])].filter((f) => f.type.startsWith('image/'));
+    if (!pics.length) return;
+    e.preventDefault();
+    void tray.addFiles(pics).then(added);
+  });
+  // Pictures dropped anywhere on the card, or on the view while the card is open.
+  const dropping = (e: DragEvent): boolean => !card.hidden && !!e.dataTransfer && [...e.dataTransfer.types].includes('Files');
+  window.addEventListener('dragover', (e) => {
+    if (!dropping(e)) return;
+    e.preventDefault();
+    card.classList.add('drop');
+  });
+  window.addEventListener('dragleave', (e) => {
+    if (!e.relatedTarget) card.classList.remove('drop');
+  });
+  window.addEventListener('drop', (e) => {
+    card.classList.remove('drop');
+    if (!dropping(e)) return;
+    e.preventDefault();
+    void tray.addFiles([...(e.dataTransfer?.files ?? [])]).then(added);
+  });
   form.addEventListener('submit', (e) => {
     e.preventDefault();
     if (busy) bridge.assistant.stop();

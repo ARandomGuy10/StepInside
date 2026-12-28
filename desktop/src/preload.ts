@@ -3,7 +3,7 @@
 import { contextBridge, ipcRenderer } from 'electron';
 
 type ToolCall = { id: number; name: string; args: Record<string, unknown> };
-type ToolResult = { text: string; isError?: boolean };
+type ToolResult = { text: string; isError?: boolean; image?: { mediaType: string; data: string } };
 
 const info = ipcRenderer.sendSync('app:info') as { version: string; folder: string };
 let toolHandler: ((call: { name: string; args: Record<string, unknown> }) => Promise<ToolResult>) | null = null;
@@ -28,7 +28,7 @@ contextBridge.exposeInMainWorld('stepInside', {
   },
   assistant: {
     status: (refresh?: boolean) => ipcRenderer.invoke('assistant:status', !!refresh),
-    send: (text: string, context: string) => ipcRenderer.send('assistant:send', text, context),
+    send: (text: string, context: string, images?: unknown[]) => ipcRenderer.send('assistant:send', text, context, images ?? []),
     stop: () => ipcRenderer.send('assistant:stop'),
     reset: () => ipcRenderer.send('assistant:reset'),
     onEvent: (listener: (event: unknown) => void) => {
