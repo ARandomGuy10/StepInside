@@ -19,3 +19,9 @@ instead.
 `../env/garden.hdr` is [Residential Garden](https://polyhaven.com/a/residential_garden)
 (CC0), shrunk to 256 × 128 with the sun clipped, so it lights and reflects
 softly without adding a second sun.
+
+`../env/surroundings.jpg` is [Noon Grass](https://polyhaven.com/a/noon_grass)
+(CC0, tonemapped JPG), shrunk to 4096 × 2048, a little brighter, with its deep
+blue sky lifted towards a hazy daytime blue. It is wrapped round the home as a
+bowl with a flat bottom (`GroundedSkybox`), so the lawn runs out to real trees
+on the horizon and the windows look out on them.

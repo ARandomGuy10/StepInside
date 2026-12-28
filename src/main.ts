@@ -248,6 +248,19 @@ function start(home: HomeEntry, scenes: readonly Scene[]): void {
   occlusion.updateGtaoMaterial({ radius: 0.3, distanceExponent: 1.6, thickness: 1, scale: 1.1, samples: 16 });
   occlusion.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 16 });
   occlusion.blendIntensity = 0.75;
+  // The photographed surroundings are a backdrop far away, not a surface to shade
+  // towards: left in, the pass darkens the whole sky. The pass already leaves out lines.
+  const gtao = occlusion as unknown as { _overrideVisibility(): void; _visibilityCache: THREE.Object3D[] };
+  const leaveOutLines = gtao._overrideVisibility.bind(occlusion);
+  gtao._overrideVisibility = () => {
+    leaveOutLines();
+    for (const o of world.children) {
+      if (o.userData.backdrop && o.visible) {
+        o.visible = false;
+        gtao._visibilityCache.push(o);
+      }
+    }
+  };
   composer.addPass(renderPass);
   composer.addPass(occlusion);
   composer.addPass(new OutputPass());

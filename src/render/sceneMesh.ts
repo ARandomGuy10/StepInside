@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { roomHeight, toVec, wallColor, type Room, type Scene, type Sweep } from '../core/scene';
 import type { Vec2 } from '../core/collision';
 import type { Hole, WallModel, WallSlab } from '../core/walls';
-import { applySurface, floorSurface, pattern, setSurface, wallSurface, type Pattern } from './textures';
+import { applySurface, floorSurface, meadowTexture, pattern, setSurface, wallSurface, type Pattern } from './textures';
 
 const FRAME_COLOR = 0xfafafa;
 const FRONT_DOOR_COLOR = 0x3f5f85;
@@ -154,14 +154,23 @@ export function buildShell(scene: Scene, walls: WallModel, options: ShellOptions
     ground.position.set(center.x, -0.11, center.y);
     group.add(ground);
     if (scene.site) {
-      // Open ground round the home: the street and the neighbours' side.
+      // Open ground round the home: a lawn that fades out into the photographed field
+      // round it (see `addLighting`), so the near grass has real blades and the far grass
+      // runs on to the trees on the horizon.
       const reach = scene.site.margin;
-      const site = new THREE.Mesh(
-        new THREE.BoxGeometry(size.x + 2 * reach, 0.1, size.y + 2 * reach),
-        matte(scene.site.color, 1),
-      );
+      // It reaches far beyond the plot, so even from high above the home the field
+      // seen is this lawn and not the photo's ground, which is stretched there.
+      const r = Math.max(size.x, size.y) / 2 + Math.max(reach, 110);
+      // The grass of the photographed field round the home, so the two meet unseen.
+      const lawn = matte('#9fb878', 1);
+      applySurface(lawn, 'lawn', (2 * r) / 1.5);
+      lawn.map = meadowTexture((2 * r) / 1.5);
+      lawn.alphaMap = fadeOut();
+      lawn.transparent = true;
+      lawn.vertexColors = true;
+      const site = new THREE.Mesh(meadowGround(r), lawn);
       site.name = 'site';
-      site.position.set(center.x, -0.07, center.y);
+      site.position.set(center.x, -0.02, center.y);
       site.receiveShadow = true;
       group.add(site);
     }
@@ -231,6 +240,48 @@ function floorMaterial(scene: Scene, room: Room | undefined): THREE.MeshStandard
   if (surface) applySurface(material, surface[0], surface[1]);
   material.userData.surface = room?.floor?.material;
   return material;
+}
+
+/** Solid in the middle, fading to nothing over the outer part of a disc: for its alpha map. */
+let fade: THREE.Texture | null = null;
+function fadeOut(): THREE.Texture {
+  if (fade) return fade;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 256;
+  const g = canvas.getContext('2d')!;
+  const ring = g.createRadialGradient(128, 128, 0, 128, 128, 128);
+  ring.addColorStop(0, '#fff');
+  ring.addColorStop(0.4, '#fff');
+  ring.addColorStop(1, '#000');
+  g.fillStyle = ring;
+  g.fillRect(0, 0, 256, 256);
+  fade = new THREE.CanvasTexture(canvas);
+  return fade;
+}
+
+/**
+ * A flat square of ground `r` metres from the middle to each side, lying flat, with its
+ * colour varied in soft patches a few metres across: real grass is greener where it is
+ * damp and yellower where it is worn, and one even green gives a model away.
+ */
+function meadowGround(r: number): THREE.BufferGeometry {
+  const geometry = new THREE.PlaneGeometry(2 * r, 2 * r, 96, 96);
+  geometry.rotateX(-Math.PI / 2);
+  const position = geometry.getAttribute('position');
+  const colors: number[] = [];
+  const wave = (x: number, z: number): number =>
+    Math.sin(x * 0.41 + Math.sin(z * 0.23) * 2) * 0.5 +
+    Math.sin(z * 0.37 + Math.sin(x * 0.29) * 2.3) * 0.5 +
+    Math.sin((x + z) * 0.9 + 1.7) * 0.25;
+  for (let i = 0; i < position.count; i++) {
+    const x = position.getX(i);
+    const z = position.getZ(i);
+    const n = wave(x, z) / 1.25; // about -1 to 1
+    const dry = Math.max(0, wave(z + 40, x - 15) / 1.25 - 0.2);
+    colors.push(1 - 0.1 * n + 0.12 * dry, 1 - 0.08 * n, 1 - 0.12 * n - 0.25 * dry);
+  }
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  return geometry;
 }
 
 function matte(color: string, roughness: number): THREE.MeshStandardMaterial {

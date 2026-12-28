@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { setNight } from './glow';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
+import { GroundedSkybox } from 'three/addons/objects/GroundedSkybox.js';
 import type { Light, Scene } from '../core/scene';
 import { skyTexture } from './textures';
 
@@ -11,6 +12,9 @@ import { skyTexture } from './textures';
  * `center` and `radius` describe the area the sun's shadows must cover.
  */
 /** Lets the app move the sun, for a time of day. */
+/** How high the camera was above the grass when the surroundings were photographed, in metres. */
+const SURROUNDINGS_EYE = 1.8;
+
 export interface Daylight {
   /** Puts the sun at a compass bearing and height (degrees), and sets the light and sky to match. */
   setSun(azimuthDeg: number, elevationDeg: number): void;
@@ -90,6 +94,31 @@ export function addLighting(
   sides.push(bounce);
   world.add(bounce);
 
+  // The surroundings: a photograph taken all the way round in an open field with trees
+  // (Poly Haven, CC0), wrapped on a huge bowl round the home whose bottom is flat. Its lower
+  // half lies on the ground, so the lawn runs out to real trees on the horizon instead of a
+  // flat green plane meeting a painted sky. It is what the windows look out on.
+  const surroundings = new GroundedSkybox(new THREE.Texture(), SURROUNDINGS_EYE, 160, 64);
+  const backdrop = surroundings.material as THREE.MeshBasicMaterial;
+  backdrop.map = null;
+  backdrop.color.set('#8fb070');
+  // Shown as photographed: the camera's brightness setting is for the home, not the photo.
+  backdrop.toneMapped = false;
+  backdrop.fog = false;
+  surroundings.position.set(center.x, SURROUNDINGS_EYE - 0.03, center.z);
+  surroundings.name = 'surroundings';
+  surroundings.userData.backdrop = true;
+  surroundings.renderOrder = -1;
+  world.add(surroundings);
+  new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}env/surroundings.jpg`, (photo) => {
+    photo.colorSpace = THREE.SRGBColorSpace;
+    photo.mapping = THREE.EquirectangularReflectionMapping;
+    photo.anisotropy = 8;
+    backdrop.map = photo;
+    backdrop.needsUpdate = true;
+    setSun(...lastSun);
+  });
+
   // The sun: a directional light has parallel rays, like real sunlight.
   const sun = new THREE.DirectionalLight(scene.sun.color, scene.sun.intensity);
 
@@ -143,6 +172,9 @@ export function addLighting(
     // The light off the floor stays: a ceiling is lit by what is below it, which a
     // measurement from the middle of the room cannot tell apart from the walls.
     for (const side of sides) side.intensity = side.userData.strength * (0.25 + 0.75 * day) * (side === bounce ? 1 : made);
+    // The photographed field dims with the daylight, and takes on the colour of the low sun.
+    backdrop.color.setScalar(0.06 + 0.94 * day).multiply(new THREE.Color(1, 1, 1).lerp(lowSun, warm * 0.35));
+    if (!backdrop.map) backdrop.color.multiply(new THREE.Color('#8fb070'));
     world.environmentIntensity = (0.08 + (envStrength - 0.08) * day) * (1 - 0.5 * indoor);
 
     const key = `${Math.round(elevationDeg)}`;

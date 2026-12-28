@@ -138,6 +138,35 @@ function drawLawn(ctx: CanvasRenderingContext2D, size: number): void {
   }
 }
 
+/**
+ * Grass in a field: blades in many shades with no mower stripes. Stripes repeated every
+ * metre and a half out to the horizon read as a sports pitch, not a garden.
+ */
+export function meadowTexture(repeat: number): THREE.Texture {
+  const base = cached('meadow', () =>
+    canvasTexture(512, (ctx, size) => {
+      const random = seeded(37);
+      ctx.fillStyle = grey(214);
+      ctx.fillRect(0, 0, size, size);
+      for (let i = 0; i < 22000; i++) {
+        const x = random() * size;
+        const y = random() * size;
+        const g = Math.round(165 + random() * 90);
+        ctx.strokeStyle = `rgb(${g},${g},${g})`;
+        ctx.lineWidth = 1 + random();
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x + (random() - 0.5) * 5, y - 3 - random() * 6);
+        ctx.stroke();
+      }
+    }),
+  );
+  const texture = base.clone();
+  texture.repeat.set(repeat, repeat);
+  texture.needsUpdate = true;
+  return texture;
+}
+
 /** White and pale grey pebbles, packed tight, for a gravel bed. */
 function drawPebbles(ctx: CanvasRenderingContext2D, size: number): void {
   const random = seeded(41);
