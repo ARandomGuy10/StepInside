@@ -166,9 +166,15 @@ export class Realistic {
       world.environment = panorama;
       world.environmentIntensity = Math.min(1.6, intensity * 2.6);
     }
+    // Rays that leave the home see the photographed surroundings, as the fast picture does;
+    // the light still comes from the panorama above, which keeps the sky's true brightness.
+    const background = world.background;
+    const surroundings = world.userData.surroundings as THREE.Texture | undefined;
+    if (surroundings) world.background = surroundings;
     try {
       this.tracer.setScene(world, camera);
     } finally {
+      world.background = background;
       world.environment = environment;
       world.environmentIntensity = intensity;
       for (const o of hidden) o.visible = true;

@@ -119,6 +119,8 @@ export function addLighting(
     photo.anisotropy = 8;
     backdrop.map = photo;
     backdrop.needsUpdate = true;
+    // Realistic mode shows it through the windows too (see realistic.ts).
+    world.userData.surroundings = photo;
     setSun(...lastSun);
   });
 
