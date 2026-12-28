@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { bulb, lightBeam, lightPool } from './glow';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { applySurface, artTexture, type Pattern } from './textures';
 
 /**
@@ -639,28 +640,76 @@ const tree: Builder = (k, [w, h, d]) => {
   const bark = mat('#6a5038', { roughness: 0.95 });
   const trunkH = h * 0.5;
   k.cyl(r * 0.07, r * 0.11, trunkH, 0, trunkH / 2, 0, bark, 10);
-  const greens = ['#3d7a3a', '#4c8c40', '#356b35', '#5c9a48'].map((c) => mat(c, { roughness: 0.85, map: 'leaves', repeat: 1.5 }));
   for (let i = 0; i < 5; i++) {
     const angle = i * 1.3;
     const branch = k.cyl(r * 0.025, r * 0.05, r * 0.9, Math.cos(angle) * r * 0.28, trunkH + r * 0.25, Math.sin(angle) * r * 0.28, bark, 6);
     branch.rotation.set(Math.sin(angle) * 0.7, 0, -Math.cos(angle) * 0.7);
   }
-  // The crown: many small leafy clumps packed into a rounded shape.
+  // The crown. Solid balls of green read as a model railway tree: a real crown is
+  // thousands of separate leaves with sky and shade between them. So a few darker clumps
+  // give it a core and its shadow, and loose leaves cover them, each one tilted its own
+  // way so they catch the light differently. The leaves of one shade are merged into a
+  // single mesh, so a tree costs a handful of draws however many leaves it has.
   const crownY = trunkH + (h - trunkH) * 0.45;
   const crownR = (h - trunkH) * 0.55;
-  for (let i = 0; i < 70; i++) {
+  const core = mat('#2c5a2c', { roughness: 0.9 });
+  const clumps: { at: THREE.Vector3; size: number }[] = [];
+  for (let i = 0; i < 40; i++) {
     const angle = i * 2.399963;
-    const up = 1 - (2 * (i + 0.5)) / 70; // -1..1, evenly spread over a ball
+    const up = 1 - (2 * (i + 0.5)) / 40; // -1..1, evenly spread over a ball
     const ring = Math.sqrt(1 - up * up);
     const depth = 0.55 + 0.45 * random(i + 11);
     const size = r * (0.16 + 0.12 * random(i + 23));
-    const clump = new THREE.Mesh(new THREE.IcosahedronGeometry(size, 1), greens[i % 4]);
-    clump.position.set(Math.cos(angle) * ring * r * 0.8 * depth, crownY + up * crownR * depth, Math.sin(angle) * ring * r * 0.8 * depth);
+    const at = new THREE.Vector3(Math.cos(angle) * ring * r * 0.8 * depth, crownY + up * crownR * depth, Math.sin(angle) * ring * r * 0.8 * depth);
+    clumps.push({ at, size });
+    const clump = new THREE.Mesh(new THREE.IcosahedronGeometry(size * 0.55, 1), core);
+    clump.position.copy(at);
     clump.rotation.set(i, i * 2, i * 3);
     clump.castShadow = true;
     k.group.add(clump);
   }
+  const shades = ['#3d7a3a', '#4c8c40', '#356b35', '#6a9f4c'];
+  const leafSize = Math.max(0.1, r * 0.1);
+  const leaf = leafCard(leafSize, leafSize * 0.55);
+  const byShade: THREE.BufferGeometry[][] = shades.map(() => []);
+  const place = new THREE.Object3D();
+  const out = new THREE.Vector3();
+  for (let i = 0; i < 3200; i++) {
+    const clump = clumps[i % clumps.length];
+    // A point on the clump's surface, the leaf pointing roughly away from its middle.
+    const a = random(i * 3 + 1) * Math.PI * 2;
+    const z = random(i * 3 + 2) * 2 - 1;
+    out.set(Math.sqrt(1 - z * z) * Math.cos(a), z, Math.sqrt(1 - z * z) * Math.sin(a));
+    place.position.copy(clump.at).addScaledVector(out, clump.size * (0.55 + 0.6 * random(i + 7)));
+    place.lookAt(place.position.clone().add(out));
+    place.rotateX(-0.6 + random(i + 5) * 1.2);
+    place.rotateZ(random(i + 9) * Math.PI * 2);
+    const s = 0.7 + 0.6 * random(i + 13);
+    place.scale.set(s, s, s);
+    place.updateMatrix();
+    byShade[i % shades.length].push(leaf.clone().applyMatrix4(place.matrix));
+  }
+  shades.forEach((color, i) => {
+    const material = mat(color, { roughness: 0.6 });
+    material.side = THREE.DoubleSide;
+    const leaves = new THREE.Mesh(mergeGeometries(byShade[i]), material);
+    leaves.castShadow = true;
+    leaves.receiveShadow = true;
+    k.group.add(leaves);
+  });
+  leaf.dispose();
 };
+
+/** One leaf, flat and pointed at both ends, lying along z: few points, as a tree has thousands. */
+function leafCard(length: number, width: number): THREE.BufferGeometry {
+  const w = width / 2;
+  const points = [0, 0, 0, -w, 0.04 * length, 0.35 * length, w, 0.04 * length, 0.35 * length, -w * 0.7, 0.06 * length, 0.7 * length, w * 0.7, 0.06 * length, 0.7 * length, 0, 0.03 * length, length];
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
+  geometry.setIndex([0, 2, 1, 1, 2, 4, 1, 4, 3, 3, 4, 5]);
+  geometry.computeVertexNormals();
+  return geometry;
+}
 
 const tableLamp: Builder = (k, [w, h, d], color) => {
   const r = Math.min(w, d) / 2;
