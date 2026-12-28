@@ -105,7 +105,7 @@ export function addLighting(
   // Shown as photographed: the camera's brightness setting is for the home, not the photo.
   backdrop.toneMapped = false;
   backdrop.fog = false;
-  surroundings.position.set(center.x, SURROUNDINGS_EYE - 0.03, center.z);
+  surroundings.position.set(center.x, SURROUNDINGS_EYE - 0.1, center.z);
   surroundings.name = 'surroundings';
   surroundings.userData.backdrop = true;
   surroundings.renderOrder = -1;

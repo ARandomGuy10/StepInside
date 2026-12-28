@@ -170,7 +170,8 @@ export function buildShell(scene: Scene, walls: WallModel, options: ShellOptions
       lawn.vertexColors = true;
       const site = new THREE.Mesh(meadowGround(r), lawn);
       site.name = 'site';
-      site.position.set(center.x, -0.02, center.y);
+      // Below the street's road (its top is 6 cm down), so the road lies on the lawn.
+      site.position.set(center.x, -0.08, center.y);
       site.receiveShadow = true;
       group.add(site);
     }
@@ -228,7 +229,8 @@ function syncSurface(
   roughnessOf: (m: string | undefined) => number,
 ): void {
   const material = mesh.material as THREE.MeshStandardMaterial;
-  if (material.userData.surface === wanted) return;
+  // A wall starts with no pattern at all, which is not the same as plain paint (`undefined`).
+  if ('surface' in material.userData && material.userData.surface === wanted) return;
   material.userData.surface = wanted;
   setSurface(material, surfaceOf(wanted), roughnessOf(wanted));
 }
@@ -464,6 +466,7 @@ function buildSlab(slab: WallSlab, scene: Scene, raised: boolean): THREE.Mesh {
       kind === 'wood' ? 0.7 : 0.95,
     );
     if (kind === 'stone') applySurface(finish, 'stone', 1 / 2.4);
+    if (kind === 'render' || kind === 'fins') applySurface(finish, 'plaster', 1 / 2);
     // Timber cladding: horizontal boards, about 15 cm each.
     if (kind === 'wood') applySurface(finish, 'planks', 1 / 1.6, 1 / 1.2);
     const skin = new THREE.Mesh(

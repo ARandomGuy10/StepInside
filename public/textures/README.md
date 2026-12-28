@@ -14,7 +14,8 @@ instead.
 | stone-* | [Castle Wall Slates](https://polyhaven.com/a/castle_wall_slates) | stone cladding and boundary walls |
 | setts-* | [Rectangular Paving](https://polyhaven.com/a/rectangular_paving) | paths and patios |
 | pebbles-* | [Clean Pebbles](https://polyhaven.com/a/clean_pebbles) | pebble beds round stepping stones |
-| lawn-normal, lawn-rough | [Leafy Grass](https://polyhaven.com/a/leafy_grass) | the lawn keeps its drawn stripes for colour |
+| lawn-normal, lawn-rough | [Leafy Grass](https://polyhaven.com/a/leafy_grass) | the lawn keeps its drawn blades for colour |
+| plaster-normal, plaster-rough | [Painted Plaster Wall](https://polyhaven.com/a/painted_plaster_wall) | painted walls and outside render; relief kept faint |
 
 `../env/garden.hdr` is [Residential Garden](https://polyhaven.com/a/residential_garden)
 (CC0), shrunk to 256 × 128 with the sun clipped, so it lights and reflects

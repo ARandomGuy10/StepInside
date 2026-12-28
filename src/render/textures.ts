@@ -116,19 +116,17 @@ function drawCourses(ctx: CanvasRenderingContext2D, size: number, rows: number, 
 }
 
 /**
- * Short grass blades in many shades, for a lawn, with the faint light and
- * dark stripes a mower leaves (two stripes across the texture).
+ * Short grass blades in many shades, for a lawn. No mower stripes: repeated every
+ * metre and a half they read as a sports pitch, not a garden.
  */
 function drawLawn(ctx: CanvasRenderingContext2D, size: number): void {
   const random = seeded(31);
-  ctx.fillStyle = grey(232);
-  ctx.fillRect(0, 0, size / 2, size);
-  ctx.fillStyle = grey(212);
-  ctx.fillRect(size / 2, 0, size / 2, size);
+  ctx.fillStyle = grey(222);
+  ctx.fillRect(0, 0, size, size);
   for (let i = 0; i < 16000; i++) {
     const x = random() * size;
     const y = random() * size;
-    const g = Math.round((x < size / 2 ? 200 : 180) + random() * 55);
+    const g = Math.round(180 + random() * 70);
     ctx.strokeStyle = `rgb(${g},${g},${g})`;
     ctx.lineWidth = 1 + random();
     ctx.beginPath();
@@ -233,7 +231,7 @@ function cached(key: string, make: () => THREE.Texture): THREE.Texture {
   return texture;
 }
 
-export type Pattern = 'planks' | 'wood' | 'tiles' | 'fabric' | 'weave' | 'stone' | 'setts' | 'lawn' | 'pebbles' | 'leaves';
+export type Pattern = 'planks' | 'wood' | 'tiles' | 'fabric' | 'weave' | 'stone' | 'setts' | 'lawn' | 'pebbles' | 'leaves' | 'plaster';
 
 /**
  * Returns a texture for a pattern. `repeat` is how many times it tiles
@@ -262,6 +260,12 @@ export function pattern(kind: Pattern, repeatU = 1, repeatV = repeatU): THREE.Te
         return canvasTexture(512, (ctx, size) => drawPebbles(ctx, size));
       case 'leaves':
         return canvasTexture(512, (ctx, size) => drawLeaves(ctx, size));
+      case 'plaster':
+        // Plain paint: white. Only the photographed version has the plaster's slight relief.
+        return canvasTexture(16, (ctx, size) => {
+          ctx.fillStyle = grey(238);
+          ctx.fillRect(0, 0, size, size);
+        });
     }
   });
   const texture = base.clone();
@@ -279,13 +283,15 @@ export function pattern(kind: Pattern, repeatU = 1, repeatV = repeatU): THREE.Te
  * `real` how many the photo covers, so the photo keeps its true scale.
  * The lawn keeps its drawn stripes and borrows only the photo's relief.
  */
-const PHOTOS: Partial<Record<Pattern, { span: number; real: number; color: boolean }>> = {
+const PHOTOS: Partial<Record<Pattern, { span: number; real: number; color: boolean; relief?: number }>> = {
   planks: { span: 1.6, real: 1.7, color: true },
   tiles: { span: 1, real: 1, color: true },
   stone: { span: 2.4, real: 2.5, color: true },
   setts: { span: 1.6, real: 2, color: true },
   pebbles: { span: 0.7, real: 2, color: true },
   lawn: { span: 1.5, real: 2, color: false },
+  // Only a whisper of the plaster's relief: any more and a painted wall reads as raw concrete.
+  plaster: { span: 2, real: 2, color: false, relief: 0.12 },
 };
 type MapKind = 'color' | 'normal' | 'rough';
 const photos = new Map<string, HTMLImageElement>();
@@ -350,7 +356,8 @@ export function applySurface(material: THREE.MeshStandardMaterial, kind: Pattern
   const normal = photoTexture(kind, 'normal', repeatU, repeatV);
   if (normal) {
     material.normalMap = normal;
-    material.normalScale.set(0.8, 0.8);
+    const relief = PHOTOS[kind]?.relief ?? 0.8;
+    material.normalScale.set(relief, relief);
   }
   const rough = photoTexture(kind, 'rough', repeatU, repeatV);
   if (rough) {
@@ -388,6 +395,12 @@ export function floorSurface(material: string | undefined): [Pattern, number] | 
 /** The pattern and scale for a wall's inside `material` in the scene file. Wall UVs are in metres too. */
 export function wallSurface(material: string | undefined): [Pattern, number] | null {
   switch (material) {
+    case undefined:
+    case 'paint':
+    case 'plaster':
+      // A painted wall is not a perfectly flat sheet: the plaster under the paint has a
+      // faint relief that catches light skimming along it, and the paint a faint sheen.
+      return ['plaster', 1 / 2];
     case 'stone':
       return ['stone', 1 / 2.4];
     case 'wood':
