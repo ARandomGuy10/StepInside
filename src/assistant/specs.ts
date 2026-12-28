@@ -1,0 +1,61 @@
+/**
+ * The tools Claude gets in the Mac app: names, what they do and what they
+ * take. Shared by the page (tools.ts carries them out) and the app's main
+ * process (desktop/src/assistant.ts hands them to Claude Code), so this file
+ * imports nothing that draws.
+ */
+import { FLOOR_MATERIALS, WALL_MATERIALS } from '../core/scene';
+
+export interface ParamSpec {
+  type: 'string' | 'number' | 'integer' | 'boolean' | 'point' | 'size' | 'enum';
+  description: string;
+  optional?: boolean;
+  values?: readonly string[];
+}
+
+export interface ToolSpec {
+  name: string;
+  description: string;
+  params: Record<string, ParamSpec>;
+  /** Changes the home (as opposed to reading it or moving the view). */
+  changes: boolean;
+}
+
+const floor: ParamSpec = { type: 'integer', optional: true, description: 'Floor number from get_home (0 is the ground floor). Leave out for the floor on screen.' };
+const room: ParamSpec = { type: 'string', description: 'Room id from get_home, such as "living".' };
+const color: ParamSpec = { type: 'string', description: 'Colour as #rrggbb.' };
+const piece: ParamSpec = { type: 'string', description: 'Piece id from get_room, such as "sofa-3-1".' };
+const edge: ParamSpec = { type: 'integer', description: 'Wall number from get_room (edge i runs from corner i to corner i + 1).' };
+
+export const TOOLS: readonly ToolSpec[] = [
+  { name: 'get_home', changes: false, description: 'The home on screen: its floors and rooms with ids, sizes and finishes, and which floor and room the owner is looking at. Call this first.', params: {} },
+  { name: 'get_room', changes: false, description: 'One room in detail: its corners, each wall (number, compass side, length, colour, material, the room behind it), its doors and windows, and every piece of furniture with id, position, turn, size and colour.', params: { floor, room } },
+  { name: 'list_catalogue', changes: false, description: 'The pieces that can be added, with their keys and real sizes (width, height, depth in metres).', params: {} },
+  { name: 'list_styles', changes: false, description: 'The ready-made whole-home styles and the floor and wall materials.', params: {} },
+  { name: 'show_room', changes: false, description: 'Shows one room on its own on the plan, so the owner sees what you are changing. Use it before changing a room the owner is not already looking at.', params: { floor, room } },
+  { name: 'show_floor', changes: false, description: 'Shows the plan of one floor.', params: { floor: { ...floor, optional: false } } },
+
+  { name: 'paint_walls', changes: true, description: 'Paints every wall of a room, or one wall with `wall`.', params: { floor, room, color, wall: { ...edge, optional: true } } },
+  { name: 'paint_floor', changes: true, description: 'Sets the colour of a room\'s floor, and its material if given ("none" for a plain floor).', params: { floor, room, color, material: { type: 'enum', optional: true, values: [...FLOOR_MATERIALS, 'none'], description: 'Floor material.' } } },
+  { name: 'paint_ceiling', changes: true, description: 'Sets the colour of a room\'s ceiling.', params: { floor, room, color } },
+  { name: 'set_wall_material', changes: true, description: 'Gives every wall of a room (or one wall) a material, keeping its colour. "none" makes it plain paint.', params: { floor, room, material: { type: 'enum', values: [...WALL_MATERIALS, 'none'], description: 'Wall material.' }, wall: { ...edge, optional: true } } },
+  { name: 'set_all_floors', changes: true, description: 'Gives every indoor floor of one storey the same material and colour (balconies and terraces keep theirs).', params: { floor, material: { type: 'enum', values: [...FLOOR_MATERIALS, 'none'], description: 'Floor material.' }, color } },
+  { name: 'apply_style', changes: true, description: 'Restyles walls, floors, ceilings and furniture colours of every indoor room in one go, keeping the furniture where it is. Keys come from list_styles.', params: { style: { type: 'string', description: 'Style key, such as "japandi".' }, floor, all_floors: { type: 'boolean', optional: true, description: 'True for every floor of the home. Default: only the one floor.' } } },
+  { name: 'paint_piece', changes: true, description: 'Sets the colour of a piece of furniture.', params: { floor, piece, color } },
+
+  { name: 'add_piece', changes: true, description: 'Adds a piece from the catalogue to a room. It is placed where it fits, as near `near` as it can. Wall pieces (paintings, mirrors, shelves) hang on the nearest wall.', params: { floor, room, key: { type: 'string', description: 'Catalogue key from list_catalogue.' }, near: { type: 'point', optional: true, description: 'Plan point [x, y] in metres to place it near. Default: the middle of the room.' }, turn: { type: 'number', optional: true, description: 'Turn in degrees, clockwise on the plan. 0 faces down the page (+y).' } } },
+  { name: 'move_piece', changes: true, description: 'Moves a piece so its centre is at a plan point. Refused if it would end up in a wall or on another piece.', params: { floor, piece, to: { type: 'point', description: 'Plan point [x, y] in metres.' } } },
+  { name: 'turn_piece', changes: true, description: 'Turns a piece to an angle, clockwise on the plan. 0 faces down the page (+y), 90 faces left (-x), 180 up (-y), 270 right (+x).', params: { floor, piece, angle: { type: 'number', description: 'Degrees.' } } },
+  { name: 'resize_piece', changes: true, description: 'Changes the size of a piece: [width, height, depth] in metres.', params: { floor, piece, size: { type: 'size', description: '[width, height, depth] in metres.' } } },
+  { name: 'take_out_piece', changes: true, description: 'Takes a piece out of the home. It can be put back.', params: { floor, piece } },
+  { name: 'put_back_piece', changes: true, description: 'Puts a piece that was taken out back, where it was or near a point.', params: { floor, piece, near: { type: 'point', optional: true, description: 'Plan point [x, y] in metres.' } } },
+  { name: 'empty_room', changes: true, description: 'Takes every piece out of a room.', params: { floor, room } },
+  { name: 'arrange_room', changes: true, description: 'Rearranges the pieces already in a room by interior design rules. Without `option`, lists the arrangements that work; with it, applies one.', params: { floor, room, option: { type: 'integer', optional: true, description: 'Number of the arrangement from the list.' } } },
+  { name: 'fit_kitchen', changes: true, description: 'Fits a run of kitchen units along one wall of a room.', params: { floor, room, wall: edge } },
+
+  { name: 'move_wall', changes: true, description: 'Moves one wall of a room. Positive makes the room bigger; the room behind gives up the same space. Refused if rooms would overlap, a room gets too small, or a door would fall off its wall.', params: { floor, room, wall: edge, distance: { type: 'number', description: 'Metres; positive pushes the wall out.' } } },
+  { name: 'add_opening', changes: true, description: 'Adds a door or window to a wall.', params: { floor, room, wall: edge, type: { type: 'enum', values: ['door', 'window'], description: 'Door or window.' }, at: { type: 'number', description: 'Distance in metres from the wall\'s first corner to the middle of the opening.' } } },
+  { name: 'change_opening', changes: true, description: 'Slides a door or window along its wall, or makes it wider or narrower.', params: { floor, opening: { type: 'string', description: 'Opening id from get_room.' }, offset: { type: 'number', optional: true, description: 'New distance in metres from the wall\'s first corner to its near side.' }, width: { type: 'number', optional: true, description: 'New width in metres.' } } },
+  { name: 'remove_opening', changes: true, description: 'Removes a door or window.', params: { floor, opening: { type: 'string', description: 'Opening id from get_room.' } } },
+];
+

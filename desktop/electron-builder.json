@@ -1,0 +1,25 @@
+{
+  "appId": "app.stepinside.mac",
+  "productName": "Step Inside",
+  "directories": {
+    "app": "build/app",
+    "output": "release"
+  },
+  "asar": true,
+  "mac": {
+    "icon": "icon.png",
+    "category": "public.app-category.graphics-design",
+    "target": ["dmg"],
+    "identity": "-",
+    "hardenedRuntime": false,
+    "darkModeSupport": true,
+    "extendInfo": {
+      "NSDocumentsFolderUsageDescription": "Step Inside keeps your homes, pictures and drawings in Documents › Step Inside."
+    }
+  },
+  "dmg": {
+    "title": "${productName} ${version}"
+  },
+  "publish": null,
+  "npmRebuild": false
+}

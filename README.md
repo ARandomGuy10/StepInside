@@ -36,6 +36,13 @@ The pictures on the landing page are rendered from Design D by
 style, plan and compare pictures), then converted to WebP into `public/site/`. The look
 (colours, type) is in `src/site/tokens.css`, shared with the viewer.
 
+## The Mac app
+
+`desktop/` wraps the viewer in a Mac app: homes saved as files in `~/Documents/Step Inside`, sharper
+Realistic light, and **Ask Claude** (⌘K), which changes the home on screen through the Claude Code on
+your Mac and your own Claude plan. On a Mac, `./scripts/mac-app.sh` builds it and opens the installer.
+See [desktop/README.md](desktop/README.md).
+
 ## Run it
 
 You need Node.js 20 or newer.

@@ -17,7 +17,8 @@ export class Realistic {
   passes = 0;
   /** True from the moment the view rests until the first traced pass is on screen. */
   preparing = false;
-  readonly maxPasses = 400;
+  /** Passes before the picture is left as it is. */
+  readonly maxPasses: number;
 
   private tracer: WebGLPathTracer | null = null;
   private stale = true;
@@ -32,7 +33,14 @@ export class Realistic {
     private readonly world: THREE.Scene,
     /** Draws the fast picture, used underneath while the first passes come in. */
     private readonly drawFast: () => void,
-  ) {}
+    /**
+     * `sharp` traces every pixel of a Retina screen instead of one per point, and `maxPasses`
+     * how long to keep refining: the Mac app asks for both, for stills worth saving.
+     */
+    private readonly options: { maxPasses?: number; sharp?: boolean } = {},
+  ) {
+    this.maxPasses = options.maxPasses ?? 400;
+  }
 
   /** Something in the home, the light or what is shown has changed: trace it afresh. */
   invalidate(): void {
@@ -122,7 +130,8 @@ export class Realistic {
       tracer.fadeDuration = 350;
       tracer.dynamicLowRes = false;
       // One traced pixel per screen point: a sharper screen would only make each pass slower.
-      tracer.renderScale = 1 / this.renderer.getPixelRatio();
+      // The Mac app traces every pixel instead, for stills as sharp as the screen.
+      tracer.renderScale = this.options.sharp ? 1 : 1 / this.renderer.getPixelRatio();
       tracer.tiles.set(2, 2);
       tracer.rasterizeSceneCallback = () => this.drawFast();
       this.tracer = tracer;

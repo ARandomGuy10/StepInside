@@ -1,0 +1,6 @@
+{
+  "name": "no-bundled-claude",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Stands in for the Claude Code binary that the Agent SDK would otherwise download. Step Inside runs the Claude Code already installed on this Mac, signed in with the owner's own plan."
+}

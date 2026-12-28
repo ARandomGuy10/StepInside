@@ -1,0 +1,195 @@
+// Claude inside Step Inside, on the owner's own Claude plan.
+//
+// It drives the Claude Code installed on this Mac through Anthropic's Agent SDK. Claude Code gets
+// no shell, no files and none of the owner's own settings: only the home tools (src/assistant/specs.ts
+// in the page's code). When Claude calls one, the call is passed to the window, which carries it out on
+// the home on screen (src/assistant/tools.ts) and answers with what happened. A conversation is kept
+// by its session id, so each message only waits for Claude Code to start, and New conversation forgets it.
+import { createSdkMcpServer, query, tool, type SDKMessage } from '@anthropic-ai/claude-agent-sdk';
+import { z } from 'zod';
+import { TOOLS, type ParamSpec, type ToolSpec } from '../../src/assistant/specs';
+import type { ClaudeStatus } from './claude';
+
+export type AssistantEvent =
+  | { type: 'text'; text: string }
+  | { type: 'activity'; text: string }
+  | { type: 'status'; text: string }
+  | { type: 'done'; error?: string };
+
+export interface ToolResult {
+  text: string;
+  isError?: boolean;
+}
+
+export const SYSTEM_PROMPT = `You are the design assistant inside Step Inside, a Mac app where the owner walks through a 3D model of their home and redesigns it. The owner is usually designing a house that is not built yet.
+
+You see and change the home only through the home tools. Call get_home at the start of a conversation, and get_room before you move furniture or walls in a room, so you use real ids and positions. Every change shows on screen at once.
+
+How to work:
+- Do what is asked without asking for permission: every change can be undone, and nothing is saved until the owner presses Keep. When a request can be read more than one way, pick the likeliest reading and say which you chose.
+- Before changing a room the owner is not looking at, call show_room so they see it change.
+- Choose real, livable colours and finishes, the way an interior designer would, and keep a room's colours working together.
+- Tools take metres on the plan. Talk to the owner in their units (get_home says which) and in compass directions, not in x and y.
+- If a tool refuses, say why in plain words and try a sensible alternative once.
+- Answer questions about the home (sizes, sun, which room is where) from what the tools tell you. Never claim a change you did not make.
+
+When you are done, say what changed in one to three short sentences, or a short list. No headings, no preamble.`;
+
+/** What the owner sees while Claude works, from the tool it calls. */
+const ACTIVITY: Record<string, string> = {
+  get_home: 'Looking at the home',
+  get_room: 'Looking at the room',
+  list_catalogue: 'Looking through the catalogue',
+  list_styles: 'Looking at the styles',
+  show_room: 'Showing the room',
+  show_floor: 'Showing the floor',
+  paint_walls: 'Painting the walls',
+  paint_floor: 'Changing the floor',
+  paint_ceiling: 'Painting the ceiling',
+  set_wall_material: 'Changing the walls',
+  set_all_floors: 'Changing the floors',
+  apply_style: 'Restyling',
+  paint_piece: 'Recolouring a piece',
+  add_piece: 'Adding a piece',
+  move_piece: 'Moving a piece',
+  turn_piece: 'Turning a piece',
+  resize_piece: 'Resizing a piece',
+  take_out_piece: 'Taking a piece out',
+  put_back_piece: 'Putting a piece back',
+  empty_room: 'Emptying the room',
+  arrange_room: 'Arranging the room',
+  fit_kitchen: 'Fitting the kitchen',
+  move_wall: 'Moving a wall',
+  add_opening: 'Adding an opening',
+  change_opening: 'Changing an opening',
+  remove_opening: 'Removing an opening',
+};
+
+export function activityOf(toolName: string): string | null {
+  const m = /^mcp__home__(\w+)$/.exec(toolName);
+  return m ? (ACTIVITY[m[1]] ?? 'Working on the home') : null;
+}
+
+function zodOf(p: ParamSpec): z.ZodType {
+  let t: z.ZodType;
+  switch (p.type) {
+    case 'string': t = z.string(); break;
+    case 'number': t = z.number(); break;
+    case 'integer': t = z.number().int(); break;
+    case 'boolean': t = z.boolean(); break;
+    case 'point': t = z.tuple([z.number(), z.number()]); break;
+    case 'size': t = z.tuple([z.number(), z.number(), z.number()]); break;
+    case 'enum': t = z.enum(p.values as [string, ...string[]]); break;
+  }
+  t = t.describe(p.description);
+  return p.optional ? t.optional() : t;
+}
+
+export function shapeOf(spec: ToolSpec): Record<string, z.ZodType> {
+  return Object.fromEntries(Object.entries(spec.params).map(([k, p]) => [k, zodOf(p)]));
+}
+
+/** Plain words for what went wrong, with what to do about it. */
+export function explain(error: unknown): string {
+  const text = error instanceof Error ? error.message : String(error);
+  if (/not (signed|logged) in|authenticat|login/i.test(text)) return 'Claude Code is not signed in. In Terminal, run claude auth login, then try again.';
+  if (/usage limit|rate limit|limit reached/i.test(text)) return `Your Claude plan's limit was reached: ${text.replace(/^.*?:\s*/, '')}`;
+  if (/ENOENT|spawn/i.test(text)) return 'Claude Code could not be started. Is it still installed? Close this and open it again to look for it.';
+  return `Claude stopped: ${text.slice(0, 300)}`;
+}
+
+export interface AssistantDeps {
+  /** Where Claude Code runs and keeps the conversation (the app's own folder). */
+  cwd: string;
+  status(): Promise<ClaudeStatus>;
+  env(): Promise<NodeJS.ProcessEnv>;
+  /** Carries out a tool call in the window. */
+  callTool(name: string, args: Record<string, unknown>): Promise<ToolResult>;
+  emit(event: AssistantEvent): void;
+  /** Swappable for tests. */
+  query?: typeof query;
+}
+
+export function createAssistant(deps: AssistantDeps) {
+  const run = deps.query ?? query;
+  let sessionId: string | undefined;
+  let abort: AbortController | null = null;
+
+  const server = () =>
+    createSdkMcpServer({
+      name: 'home',
+      version: '1.0.0',
+      tools: TOOLS.map((spec) =>
+        tool(spec.name, spec.description, shapeOf(spec), async (args) => {
+          const r = await deps.callTool(spec.name, args as Record<string, unknown>);
+          return { content: [{ type: 'text' as const, text: r.text }], ...(r.isError ? { isError: true } : {}) };
+        }),
+      ),
+    });
+
+  async function send(text: string, context: string): Promise<void> {
+    if (abort) return deps.emit({ type: 'done', error: 'Claude is still answering the last message.' });
+    abort = new AbortController();
+    const mine = abort;
+    let said = false;
+    try {
+      const found = await deps.status();
+      if (!found.found || !found.path) throw new Error('Claude Code is not installed (ENOENT).');
+      deps.emit({ type: 'status', text: sessionId ? 'Thinking…' : 'Starting Claude Code…' });
+      const prompt = `<screen>\n${context}\n</screen>\n\n${text}`;
+      const q = run({
+        prompt,
+        options: {
+          pathToClaudeCodeExecutable: found.path,
+          cwd: deps.cwd,
+          env: { ...(await deps.env()), CLAUDE_AGENT_SDK_CLIENT_APP: 'step-inside-mac/0.1' },
+          settingSources: [],
+          permissionMode: 'dontAsk',
+          tools: [],
+          allowedTools: ['mcp__home'],
+          mcpServers: { home: server() },
+          systemPrompt: SYSTEM_PROMPT,
+          maxTurns: 60,
+          abortController: mine,
+          ...(sessionId ? { resume: sessionId } : {}),
+        },
+      });
+      for await (const m of q as AsyncIterable<SDKMessage>) {
+        if ('session_id' in m && typeof m.session_id === 'string' && m.session_id) sessionId = m.session_id;
+        if (m.type === 'assistant') {
+          for (const block of m.message.content) {
+            if (block.type === 'text' && block.text.trim()) {
+              said = true;
+              deps.emit({ type: 'text', text: block.text.trim() });
+            } else if (block.type === 'tool_use') {
+              const line = activityOf(block.name);
+              if (line) deps.emit({ type: 'activity', text: `${line}…` });
+            }
+          }
+        } else if (m.type === 'result' && m.is_error) {
+          throw new Error('errors' in m && Array.isArray(m.errors) && m.errors.length ? m.errors.join('; ') : ('result' in m ? String(m.result) : m.subtype));
+        }
+      }
+      deps.emit({ type: 'done' });
+    } catch (error) {
+      if (mine.signal.aborted) deps.emit({ type: 'done', error: said ? 'Stopped.' : 'Stopped before Claude answered.' });
+      else deps.emit({ type: 'done', error: explain(error) });
+    } finally {
+      if (abort === mine) abort = null;
+    }
+  }
+
+  return {
+    send,
+    stop(): void {
+      abort?.abort();
+    },
+    reset(): void {
+      abort?.abort();
+      sessionId = undefined;
+    },
+    get sessionId(): string | undefined {
+      return sessionId;
+    },
+  };
+}

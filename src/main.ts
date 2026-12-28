@@ -43,10 +43,14 @@ import { clearInFront } from './core/fit';
 import { LayoutEditor } from './ui/layoutEditor';
 import { facingEdges, outwardNormal } from './core/layoutEdits';
 import { KitchenPanel } from './ui/kitchenPanel';
+import { keep, mac } from './mac';
+import { connectAssistant } from './assistant/panel';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#view')!;
 hydrateIcons();
 const PANEL_WIDTH = 288;
+// In the Mac app: room for the window's buttons, and no links to the website's pages.
+if (mac) document.body.classList.add('mac');
 /** True inside one side of the compare page: no panel, the views kept in step. */
 const EMBED = window.parent !== window && new URLSearchParams(window.location.search).has('embed');
 
@@ -192,7 +196,7 @@ function start(home: HomeEntry, scenes: readonly Scene[]): void {
   const UNITS_KEY = 'stepinside.units';
   let units: Units = home.units ?? 'm';
   try {
-    const kept = localStorage.getItem(UNITS_KEY);
+    const kept = keep.getItem(UNITS_KEY);
     if (kept === 'cm' || kept === 'm' || kept === 'ft') units = kept;
   } catch {
     // Storage is off: the home's own units.
@@ -215,7 +219,7 @@ function start(home: HomeEntry, scenes: readonly Scene[]): void {
   const DRAWING_KEY = 'stepinside.drawing';
   let drawingChosen = false;
   try {
-    const kept = localStorage.getItem(DRAWING_KEY);
+    const kept = keep.getItem(DRAWING_KEY);
     if (kept === 'light' || kept === 'full') {
       drawingChosen = true;
       if (!fast) fast = kept === 'light';
@@ -418,7 +422,7 @@ function start(home: HomeEntry, scenes: readonly Scene[]): void {
     link.download = `layout-${home.id}${floor}-${stamp}.json`;
     link.click();
     URL.revokeObjectURL(link.href);
-    panel.toast(`Saved as ${link.download} in your downloads folder.`);
+    panel.toast(mac ? `Saved as ${link.download} in Documents › Step Inside › Layouts.` : `Saved as ${link.download} in your downloads folder.`);
   };
 
   /** Replaces furniture and colours with those of a saved file. Undoable. */
@@ -887,14 +891,15 @@ function start(home: HomeEntry, scenes: readonly Scene[]): void {
     document.body.classList.toggle('unkept', n > 0);
   };
   history.subscribe(drawSession);
+  if (mac) document.getElementById('btn-keep')!.title = 'Save these changes on your Mac, in Documents › Step Inside › Homes';
   document.getElementById('btn-keep')!.addEventListener('click', () => {
     try {
-      localStorage.setItem(KEPT, JSON.stringify(history.current.map((scene) => saveLayout(scene))));
+      keep.setItem(KEPT, JSON.stringify(history.current.map((scene) => saveLayout(scene))));
       kept = history.current;
       drawSession();
-      panel.toast('Kept in this browser. It will be here the next time you open this home.');
+      panel.toast(mac ? 'Saved on your Mac, in Documents › Step Inside › Homes.' : 'Kept in this browser. It will be here the next time you open this home.');
     } catch {
-      panel.toast('This browser would not store it. Use File to save it instead.');
+      panel.toast(mac ? 'The Mac would not save it. Is the disk full?' : 'This browser would not store it. Use File to save it instead.');
     }
   });
   document.getElementById('btn-discard')!.addEventListener('click', () => {
@@ -909,7 +914,7 @@ function start(home: HomeEntry, scenes: readonly Scene[]): void {
   /** Puts back what was kept on an earlier visit. Called once the home is on screen. */
   const restoreKept = (): void => {
     try {
-      const stored: unknown = JSON.parse(localStorage.getItem(KEPT) ?? 'null');
+      const stored: unknown = JSON.parse(keep.getItem(KEPT) ?? 'null');
       if (!Array.isArray(stored) || stored.length !== levels.length) return;
       const next = history.current.map((scene, i) => {
         const result = loadLayout(String(stored[i]), scene);
@@ -1740,6 +1745,7 @@ function start(home: HomeEntry, scenes: readonly Scene[]): void {
       ['T', 'Switch between plan and walk'],
       ['Page Up / Down', 'Floor above or below'],
       ['G', 'Tour'],
+      ...(mac ? [['⌘  K', 'Ask Claude'] as [string, string]] : []),
     ]],
     ['Looking around', [
       ['Q  E', 'Turn left or right'],
@@ -2139,7 +2145,7 @@ function start(home: HomeEntry, scenes: readonly Scene[]): void {
   const storeKey = `stepinside.views.${home.id}`;
   const readSaved = (): SavedView[] => {
     try {
-      const list = JSON.parse(localStorage.getItem(storeKey) ?? '[]');
+      const list = JSON.parse(keep.getItem(storeKey) ?? '[]');
       return Array.isArray(list) ? list : [];
     } catch {
       return [];
@@ -2147,7 +2153,7 @@ function start(home: HomeEntry, scenes: readonly Scene[]): void {
   };
   const writeSaved = (list: SavedView[]): void => {
     try {
-      localStorage.setItem(storeKey, JSON.stringify(list));
+      keep.setItem(storeKey, JSON.stringify(list));
     } catch {
       panel.toast('This browser will not keep saved views (private window?).');
     }
@@ -2524,7 +2530,8 @@ function start(home: HomeEntry, scenes: readonly Scene[]): void {
   // downloaded the first time Realistic light is switched on.
   const realistic = {
     on: false,
-    maxPasses: 400,
+    // The Mac app keeps refining for longer, at full Retina sharpness: still pictures worth saving.
+    maxPasses: mac ? 1000 : 400,
     tracer: undefined as Realistic | undefined,
     wanted: false,
     get preparing(): boolean { return !this.tracer || this.tracer.preparing; },
@@ -2539,7 +2546,7 @@ function start(home: HomeEntry, scenes: readonly Scene[]): void {
       if (this.wanted) return;
       this.wanted = true;
       import('./render/realistic').then(
-        (module) => { this.tracer = new module.Realistic(renderer, world, drawFast); },
+        (module) => { this.tracer = new module.Realistic(renderer, world, drawFast, mac ? { maxPasses: 1000, sharp: true } : {}); },
         () => {
           this.wanted = false;
           setRealistic(false);
@@ -2905,7 +2912,7 @@ function start(home: HomeEntry, scenes: readonly Scene[]): void {
     FACINGS.forEach(([name, bearing], i) => choose.add(new Option(name, String(bearing), i === current, i === current)));
     choose.addEventListener('change', () => {
       try {
-        localStorage.setItem(NORTH + home.id, String(northFor(front, Number(choose.value))));
+        keep.setItem(NORTH + home.id, String(northFor(front, Number(choose.value))));
         sessionStorage.setItem('stepinside.directions', '1');
       } catch {
         panel.toast('This browser would not keep the direction.');
@@ -3246,14 +3253,14 @@ function start(home: HomeEntry, scenes: readonly Scene[]): void {
   const NOTES = `stepinside.notes.${home.id}`;
   let notes: Note[] = [];
   try {
-    const kept = JSON.parse(localStorage.getItem(NOTES) ?? '[]');
+    const kept = JSON.parse(keep.getItem(NOTES) ?? '[]');
     if (Array.isArray(kept)) notes = kept.filter((n) => n && typeof n.text === 'string' && Array.isArray(n.at) && n.at.length === 3 && levels[n.level]);
   } catch {
     // Nothing kept, or a browser that does not allow it.
   }
   const keepNotes = (): void => {
     try {
-      localStorage.setItem(NOTES, JSON.stringify(notes));
+      keep.setItem(NOTES, JSON.stringify(notes));
     } catch {
       panel.toast('This browser would not keep the note.');
     }
@@ -3421,7 +3428,7 @@ function start(home: HomeEntry, scenes: readonly Scene[]): void {
   const RATES = 'stepinside.rates';
   let rates: Record<string, number> = {};
   try {
-    const kept = JSON.parse(localStorage.getItem(RATES) ?? '{}');
+    const kept = JSON.parse(keep.getItem(RATES) ?? '{}');
     if (kept && typeof kept === 'object') rates = kept;
   } catch {
     // Nothing kept.
@@ -3498,7 +3505,7 @@ function start(home: HomeEntry, scenes: readonly Scene[]): void {
         if (value > 0) rates[line.id] = value;
         else delete rates[line.id];
         try {
-          localStorage.setItem(RATES, JSON.stringify(rates));
+          keep.setItem(RATES, JSON.stringify(rates));
         } catch {
           // The sum still shows; it just will not be there next time.
         }
@@ -3626,7 +3633,7 @@ function start(home: HomeEntry, scenes: readonly Scene[]): void {
   const MINE = 'stepinside.pieces';
   let mine: CatalogueItem[] = [];
   try {
-    const kept = JSON.parse(localStorage.getItem(MINE) ?? '[]');
+    const kept = JSON.parse(keep.getItem(MINE) ?? '[]');
     if (Array.isArray(kept)) mine = kept.filter((k) => k && typeof k.model === 'string' && Array.isArray(k.size) && k.size.length === 3);
   } catch {
     // Nothing kept, or a browser that does not allow it.
@@ -3665,7 +3672,7 @@ function start(home: HomeEntry, scenes: readonly Scene[]): void {
   }
   function keepMine(): void {
     try {
-      localStorage.setItem(MINE, JSON.stringify(mine));
+      keep.setItem(MINE, JSON.stringify(mine));
     } catch {
       // Kept for this visit only.
     }
@@ -3737,7 +3744,7 @@ function start(home: HomeEntry, scenes: readonly Scene[]): void {
       drawingChosen = true;
       autoLight = false;
       try {
-        localStorage.setItem(DRAWING_KEY, light ? 'light' : 'full');
+        keep.setItem(DRAWING_KEY, light ? 'light' : 'full');
       } catch {
         // Not kept: it holds for this visit.
       }
@@ -3788,7 +3795,7 @@ function start(home: HomeEntry, scenes: readonly Scene[]): void {
     if (next === units) return;
     units = next;
     try {
-      localStorage.setItem(UNITS_KEY, next);
+      keep.setItem(UNITS_KEY, next);
     } catch {
       // Not kept: it holds for this visit.
     }
@@ -3863,11 +3870,30 @@ function start(home: HomeEntry, scenes: readonly Scene[]): void {
       // The picture is read in the same breath as it is drawn, before the browser clears it.
       snapNext = false;
       canvas.toBlob((blob) => blob && download(blob, `${home.id}-${stamp()}.png`), 'image/png');
-      panel.toast('Saved a picture of this view.');
+      panel.toast(mac ? 'Saved a picture of this view in Documents › Step Inside › Pictures.' : 'Saved a picture of this view.');
     }
   });
 
   restoreKept();
+
+  // In the Mac app: Claude, changing this home through the same edits as the panel.
+  connectAssistant({
+    home,
+    history,
+    level: () => level,
+    room: () => alone?.room,
+    mode: () => workOf(mode),
+    selected: () => selectedId ?? undefined,
+    show(i, roomId) {
+      if (!inTopView) setTopView(true);
+      if (i !== level) setLevel(i);
+      const room = roomId ? now().rooms.find((r) => r.id === roomId) : undefined;
+      if (room) openRoom(room);
+      else if (alone) leaveRoom();
+    },
+    toast: (text) => panel.toast(text),
+  });
+  if (mac) keep.setItem('stepinside.lastHome', home.id);
 
   // Handy in the browser console, and used by the automated screenshots.
   Object.assign(window, { walkthrough: { setMode, history, camera, controls, world, setTopView, setOrbit, orbit, goTo, planCamera: plan.camera, topCamera: topView.camera, startTour, stopTour, currentView, showView, plan, marker: topView.marker } });
@@ -3876,7 +3902,13 @@ function start(home: HomeEntry, scenes: readonly Scene[]): void {
 // The address picks the home: ?home=apartment. Without it, the start
 // screen lists the homes to choose from.
 const params = new URLSearchParams(window.location.search);
-const chosen = HOMES.find((h) => h.id === params.get('home'));
+// The Mac app opens straight on the home last open (Design D the first time); its list is at ?all.
+const lastHome = (): HomeEntry | undefined => {
+  if (!mac || params.has('all')) return undefined;
+  const id = keep.getItem('stepinside.lastHome') ?? 'villa-d';
+  return HOMES.find((h) => h.id === id) ?? HOMES.find((h) => h.id === 'villa-d');
+};
+const chosen = HOMES.find((h) => h.id === params.get('home')) ?? lastHome();
 
 if (params.has('compare')) {
   startCompare(params);
@@ -3905,6 +3937,7 @@ if (params.has('compare')) {
   // "Change home" keeps other switches such as ?fast.
   const back = new URLSearchParams(params);
   back.delete('home');
+  if (mac) back.set('all', '');
   document.querySelector<HTMLAnchorElement>('#home-change')!.href = back.size ? `?${back}` : 'studio.html';
   try {
     // The designs of this home, in a dropdown. Picking one loads it in the same view.
@@ -4046,7 +4079,7 @@ function startCompare(params: URLSearchParams): void {
 
 function ownNorthOf(homeId: string): number | null {
   try {
-    const kept = localStorage.getItem(NORTH + homeId);
+    const kept = keep.getItem(NORTH + homeId);
     const value = kept === null ? NaN : Number(kept);
     return Number.isFinite(value) ? value : null;
   } catch {
