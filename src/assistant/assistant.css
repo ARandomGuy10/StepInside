@@ -155,3 +155,121 @@
   color: inherit;
   font: inherit;
 }
+
+/* Design options, side by side across the top of the view. */
+#design-options {
+  position: fixed;
+  z-index: 7;
+  top: 84px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: min(980px, calc(100vw - 340px));
+  padding: 10px 12px 12px;
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--text);
+  color-scheme: dark;
+  box-shadow: var(--panel-shadow);
+}
+
+#design-options[hidden] {
+  display: none;
+}
+
+#design-options header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+#design-options header strong {
+  font-stretch: var(--wide);
+}
+
+#design-options header span {
+  flex: 1;
+  color: oklch(0.72 0.008 80);
+  font-size: 12px;
+}
+
+#design-options header button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: 4px 8px;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+#design-options header button:hover {
+  background: var(--panel-hover);
+}
+
+.option-cards {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+#design-options .option-card {
+  flex: 0 0 200px;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+  padding: 0 0 8px;
+  border: 2px solid transparent;
+  border-radius: 8px;
+  background: var(--panel-raised);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+  transition: border-color 120ms ease;
+}
+
+#design-options .option-card:hover {
+  border-color: var(--panel-edge);
+}
+
+#design-options .option-card.active {
+  border-color: var(--line);
+}
+
+.option-card img {
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  object-fit: cover;
+  background: oklch(0.2 0.008 70);
+  margin-bottom: 6px;
+}
+
+.option-card strong,
+.option-card span {
+  padding: 0 10px;
+}
+
+.option-card strong {
+  font-size: 13px;
+}
+
+.option-card span {
+  color: oklch(0.72 0.008 80);
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+#design-options.working .option-cards {
+  opacity: 0.6;
+  pointer-events: none;
+}

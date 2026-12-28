@@ -3975,6 +3975,52 @@ function start(home: HomeEntry, scenes: readonly Scene[]): void {
     },
     toast: (text) => panel.toast(text),
     look: () => new Promise((give) => viewWanted.push(give)),
+    focus: () => {
+      // The room on its own, as it falls on screen; else the view beside the panel.
+      const rect = canvas.getBoundingClientRect();
+      const side = document.getElementById('panel')!.getBoundingClientRect().right;
+      const whole = { x: Math.max(0, side - rect.left), y: 0, w: rect.width - Math.max(0, side - rect.left), h: rect.height };
+      const room = alone ? history.current[alone.level].rooms.find((r) => r.id === alone!.room) : undefined;
+      if (!room) return whole;
+      const base = levels[alone!.level].elevation;
+      const xs: number[] = [];
+      const ys: number[] = [];
+      for (const [x, y] of room.polygon) {
+        for (const up of [0, 2.4]) {
+          const at = onScreen(new THREE.Vector3(x, base + up, y));
+          if (at) {
+            xs.push(at[0] - rect.left);
+            ys.push(at[1] - rect.top);
+          }
+        }
+      }
+      if (!xs.length) return whole;
+      const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+      const pad = 0.08 * Math.max(x1 - x0, y1 - y0);
+      const x = Math.max(0, x0 - pad);
+      const y = Math.max(0, y0 - pad);
+      return { x, y, w: Math.min(rect.width, x1 + pad) - x, h: Math.min(rect.height, y1 + pad) - y };
+    },
+    still: () =>
+      new Promise((done) => {
+        // The view has stopped moving when the camera stays put for a few frames in a row.
+        const last = new THREE.Matrix4();
+        const lastLens = new THREE.Matrix4();
+        let same = 0;
+        let frames = 0;
+        const watch = (): void => {
+          // Where it stands, and its lens: a plan zooms by changing the lens alone.
+          const cam = activeCamera();
+          same = cam.matrixWorld.equals(last) && cam.projectionMatrix.equals(lastLens) ? same + 1 : 0;
+          last.copy(cam.matrixWorld);
+          lastLens.copy(cam.projectionMatrix);
+          if (same >= 4 || ++frames > 600) {
+            everyFrame.splice(everyFrame.indexOf(watch), 1);
+            done();
+          }
+        };
+        everyFrame.push(watch);
+      }),
     pointing: () => {
       const side = document.getElementById('panel')!.getBoundingClientRect().right;
       const lines: string[] = [];

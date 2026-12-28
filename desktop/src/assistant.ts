@@ -56,6 +56,8 @@ Seeing:
 - The owner may attach pictures: a room they like, a material, a piece of furniture, or a floor plan. To match a room to a picture, first say in a line what you see (palette, materials, style, key pieces), then change the home with the tools: colours taken from the picture, the nearest floor and wall materials, furniture recoloured or swapped. Say what the app can't do (a pattern, a material it doesn't have).
 - <screen> may say what is in the middle of the view; "this wall" or "that sofa" usually means it.
 
+Options: when the owner asks for ideas, options, alternatives or "a few looks", make two to four clearly different options. Show the room first (show_room) so the pictures show it. For each option make its changes, then save_option with a short name; call start_over before the next one, not after the last. The owner then sees them side by side and picks one. End with one short line per option.
+
 When you are done, say what changed in one to three short sentences, or a short list. No headings, no preamble.`;
 
 /** What the owner sees while Claude works, from the tool it calls. */
@@ -67,6 +69,8 @@ const ACTIVITY: Record<string, string> = {
   show_room: 'Showing the room',
   show_floor: 'Showing the floor',
   look: 'Looking at the view',
+  save_option: 'Saving an option',
+  start_over: 'Starting the next option',
   paint_walls: 'Painting the walls',
   paint_floor: 'Changing the floor',
   paint_ceiling: 'Painting the ceiling',

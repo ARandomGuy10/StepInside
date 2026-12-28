@@ -34,6 +34,8 @@ export const TOOLS: readonly ToolSpec[] = [
   { name: 'list_styles', changes: false, description: 'The ready-made whole-home styles and the floor and wall materials.', params: {} },
   { name: 'show_room', changes: false, description: 'Shows one room on its own on the plan, so the owner sees what you are changing. Use it before changing a room the owner is not already looking at.', params: { floor, room } },
   { name: 'look', changes: false, description: 'A picture of the view on screen right now, as the owner sees it. Use it to judge how a room looks, to check a change, or to see what "this" means. Call show_room first to look at a room the owner is not looking at.', params: {} },
+  { name: 'save_option', changes: false, description: 'Keeps the home as it is now as one design option, with a picture of the view, for the owner to compare side by side. For "give me ideas" or "show me options": make the changes for one option, save_option, then start_over before the next. Two to four options.', params: { name: { type: 'string', description: 'A short name, two to four words, such as "Warm walnut".' }, about: { type: 'string', description: 'One short line on what this option changes.' } } },
+  { name: 'start_over', changes: false, description: 'Puts the home back to how it was when the owner asked, to start the next design option. Saved options are kept.', params: {} },
   { name: 'show_floor', changes: false, description: 'Shows the plan of one floor.', params: { floor: { ...floor, optional: false } } },
 
   { name: 'paint_walls', changes: true, description: 'Paints every wall of a room, or one wall with `wall`.', params: { floor, room, color, wall: { ...edge, optional: true } } },

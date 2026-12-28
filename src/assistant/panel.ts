@@ -14,6 +14,7 @@ import { mac, type AssistantEvent, type ClaudeStatus } from '../mac';
 import { icon } from '../ui/icons';
 import { runTool, type HomeState } from './tools';
 import { Attachments, openCamera, pictureOf, type Picture } from './pictures';
+import { OptionsStrip } from './options';
 import './assistant.css';
 
 export interface AssistantHost {
@@ -28,6 +29,10 @@ export interface AssistantHost {
   toast(text: string): void;
   /** A picture of the view on screen, as a canvas, drawn on the next frame. */
   look(): Promise<HTMLCanvasElement>;
+  /** The part of the view worth showing, in CSS pixels of the view: the room on its own, or beside the panel. */
+  focus(): { x: number; y: number; w: number; h: number };
+  /** Resolves once the view has stopped moving, such as after flying to a room. */
+  still(): Promise<void>;
   /** What the owner is pointing at and what is in the middle of the view, in words for Claude. */
   pointing(): string[];
 }
@@ -111,6 +116,8 @@ export function connectAssistant(host: AssistantHost): void {
   form.append(tools, box, send, files);
   card.append(head, log, form);
   document.body.append(open, card);
+
+  const options = new OptionsStrip({ history: host.history, look: host.look, focus: host.focus, still: host.still, toast: host.toast });
 
   // ---- State ----
 
@@ -241,6 +248,7 @@ export function connectAssistant(host: AssistantHost): void {
     setBusy(true);
     // Everything Claude changes in one answer undoes as one step.
     host.history.beginGesture();
+    options.begin(host.history.current);
     bridge.assistant.send(words, context(), pictures.map(({ mediaType, data }) => ({ mediaType, data })));
   }
 
@@ -254,21 +262,40 @@ export function connectAssistant(host: AssistantHost): void {
       activity.textContent = e.text;
       scrollDown();
     } else if (e.type === 'done') {
+      // With options, the home goes back to how it was and the options sit side by side to pick from.
+      const offered = options.count > 0 && options.original;
+      if (offered) host.history.preview(offered);
       host.history.endGesture();
+      if (offered) {
+        changes = 0;
+        void options.present();
+      }
       activity?.remove();
       activity = null;
       if (e.error) bubble('note', e.error).classList.add('error');
       else if (changes > 0) {
         bubble('note', `${changes} ${changes === 1 ? 'change' : 'changes'} on screen. One Undo (⌘Z) takes back this whole answer; Keep in the panel saves it.`).classList.add('changed');
       }
-      if (!current && !e.error && changes === 0) bubble('note', 'Done.');
+      if (offered) bubble('note', `${options.count} options side by side at the top of the view. Click one to see it on the home.`).classList.add('changed');
+      else if (!current && !e.error && changes === 0) bubble('note', 'Done.');
       setBusy(false);
       input.focus();
     }
   });
 
   bridge.assistant.onToolCall(async (call) => {
+    if (call.name === 'save_option') {
+      const n = await options.save(String(call.args.name ?? ''), String(call.args.about ?? ''));
+      return { text: `Saved option ${n}. Call start_over before making the next one.` };
+    }
+    if (call.name === 'start_over') {
+      const base = options.original;
+      if (!base) return { text: 'Nothing to start over from.', isError: true };
+      host.history.preview(base);
+      return { text: `The home is back as it was. ${options.count} option${options.count === 1 ? '' : 's'} saved.` };
+    }
     if (call.name === 'look') {
+      await Promise.race([host.still(), new Promise((r) => setTimeout(r, 4000))]);
       const view = await Promise.race([host.look(), new Promise<null>((r) => setTimeout(() => r(null), 5000))]);
       if (!view) return { text: 'The view did not draw. Try again in a moment.', isError: true };
       const p = await pictureOf(view, 1280);
