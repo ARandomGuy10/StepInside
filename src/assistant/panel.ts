@@ -16,6 +16,10 @@ import { runTool, type HomeState } from './tools';
 import { Attachments, openCamera, pictureOf, type Picture } from './pictures';
 import { OptionsStrip } from './options';
 import { connectVoice } from './voice';
+import { buildHome, type PlanSpec } from '../core/planImport';
+import { SceneError } from '../core/scene';
+import { HOMES } from '../homes';
+import { customHomes, saveCustomHome } from '../customHomes';
 import './assistant.css';
 
 export interface AssistantHost {
@@ -40,6 +44,7 @@ export interface AssistantHost {
 
 const IDEAS = [
   'Give me three ideas for this room',
+  'Turn a floor plan picture into a new home',
   'What isn\'t working in this room?',
   'Make the living room feel warmer',
   'Add a reading chair to the master bedroom',
@@ -170,7 +175,16 @@ export function connectAssistant(host: AssistantHost): void {
       const b = document.createElement('button');
       b.type = 'button';
       b.textContent = idea;
-      b.addEventListener('click', () => ask(idea));
+      b.addEventListener('click', () => {
+        // This one needs the plan first: pick the picture, then say what to do with it.
+        if (/floor plan picture/.test(idea)) {
+          input.value = 'Build this floor plan as a new home.';
+          fit();
+          files.click();
+          return;
+        }
+        ask(idea);
+      });
       box.append(b);
     }
     log.append(box);
@@ -284,6 +298,29 @@ export function connectAssistant(host: AssistantHost): void {
   });
 
   bridge.assistant.onToolCall(async (call) => {
+    if (call.name === 'build_home') {
+      const spec = call.args as unknown as PlanSpec;
+      let levels;
+      try {
+        levels = buildHome(spec);
+      } catch (error) {
+        if (error instanceof SceneError) return { text: `Not built yet. Fix these and call build_home again:\n- ${error.issues.join('\n- ')}`, isError: true };
+        throw error;
+      }
+      const rooms = levels.reduce((n, l) => n + l.json.rooms.length, 0);
+      const id = saveCustomHome(
+        { title: String(spec.title || 'New home'), about: `Built by Claude from a floor plan: ${levels.length} ${levels.length === 1 ? 'floor' : 'floors'}, ${rooms} rooms.`, units: spec.units, levels },
+        [...HOMES, ...customHomes()].map((h) => h.id),
+      );
+      // Open it once Claude has its answer.
+      window.setTimeout(() => {
+        const next = new URLSearchParams(window.location.search);
+        next.set('home', id);
+        next.delete('all');
+        window.location.search = next.toString();
+      }, 2500);
+      return { text: `Built "${spec.title}" with ${levels.length} floor(s) and ${rooms} rooms. It is kept in the app's list of homes and opens on screen in a moment, so end your answer here; further changes wait for the owner's next message.` };
+    }
     if (call.name === 'save_option') {
       const n = await options.save(String(call.args.name ?? ''), String(call.args.about ?? ''));
       return { text: `Saved option ${n}. Call start_over before making the next one.` };

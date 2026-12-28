@@ -56,6 +56,8 @@ Seeing:
 - The owner may attach pictures: a room they like, a material, a piece of furniture, or a floor plan. To match a room to a picture, first say in a line what you see (palette, materials, style, key pieces), then change the home with the tools: colours taken from the picture, the nearest floor and wall materials, furniture recoloured or swapped. Say what the app can't do (a pattern, a material it doesn't have).
 - <screen> may say what is in the middle of the view; "this wall" or "that sofa" usually means it.
 
+Floor plans: when the owner attaches a floor plan and asks for it as a home, read it room by room, then call build_home once with every floor. Say in a line what you read (rooms, overall size) and anything you had to guess. The app opens the new home when it is built; furnishing and styling come after, when the owner asks.
+
 Options: when the owner asks for ideas, options, alternatives or "a few looks", make two to four clearly different options. Show the room first (show_room) so the pictures show it. For each option make its changes, then save_option with a short name; call start_over before the next one, not after the last. The owner then sees them side by side and picks one. End with one short line per option.
 
 When you are done, say what changed in one to three short sentences, or a short list. No headings, no preamble.`;
@@ -88,6 +90,7 @@ const ACTIVITY: Record<string, string> = {
   empty_room: 'Emptying the room',
   arrange_room: 'Arranging the room',
   fit_kitchen: 'Fitting the kitchen',
+  build_home: 'Building the home from the plan',
   move_wall: 'Moving a wall',
   add_opening: 'Adding an opening',
   change_opening: 'Changing an opening',
@@ -99,6 +102,35 @@ export function activityOf(toolName: string): string | null {
   return m ? (ACTIVITY[m[1]] ?? 'Working on the home') : null;
 }
 
+const point = z.tuple([z.number(), z.number()]);
+const opening = z.object({
+  room: z.string().describe('Room id on this floor.'),
+  wall: z.number().int().describe('Wall number: wall i runs from corner i to corner i + 1 of the room.'),
+  at: z.number().describe('Metres from the wall\'s first corner to the middle of the opening.'),
+  width: z.number().optional().describe('Metres. Doors default 0.9, windows 1.2.'),
+  height: z.number().optional(),
+  sill: z.number().optional().describe('Windows: metres above the floor. Default 0.9.'),
+});
+/** A floor plan as Claude reads it, for build_home. */
+const FLOORS = z
+  .array(
+    z.object({
+      name: z.string().describe('Such as "Ground floor".'),
+      ceiling_height: z.number().optional().describe('Metres. Default 2.9.'),
+      rooms: z.array(
+        z.object({
+          id: z.string().describe('Short id, such as "bed-1".'),
+          name: z.string().describe('As written on the plan, such as "Master bedroom".'),
+          kind: z.enum(['room', 'balcony', 'void']).optional().describe('balcony for open balconies and terraces; void for a stairwell or double-height space.'),
+          corners: z.array(point).min(3).describe('Corners [x, y] in metres on the wall centre lines, in order round the room.'),
+        }),
+      ),
+      doors: z.array(opening).optional(),
+      windows: z.array(opening).optional(),
+    }),
+  )
+  .min(1);
+
 function zodOf(p: ParamSpec): z.ZodType {
   let t: z.ZodType;
   switch (p.type) {
@@ -109,6 +141,7 @@ function zodOf(p: ParamSpec): z.ZodType {
     case 'point': t = z.tuple([z.number(), z.number()]); break;
     case 'size': t = z.tuple([z.number(), z.number(), z.number()]); break;
     case 'enum': t = z.enum(p.values as [string, ...string[]]); break;
+    case 'floors': t = FLOORS; break;
   }
   t = t.describe(p.description);
   return p.optional ? t.optional() : t;

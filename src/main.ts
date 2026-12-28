@@ -12,7 +12,8 @@ import { anchorOf, canArrange, layoutsFor, roomOpenings, withRoomFrom, type Layo
 import { costLines, lineCost, quantitiesOf, totalQuantities, type Quantities } from './core/quantities';
 import { TourPlayer } from './render/tourPlayer';
 import { History } from './core/history';
-import { HOMES, type HomeEntry, type StairEntry } from './homes';
+import { HOMES as SHIPPED, type HomeEntry, type StairEntry } from './homes';
+import { customHomes } from './customHomes';
 import { loadLayout, saveLayout } from './core/layout';
 import { formatLength, formatSize, roomSize, UNITS, type Units } from './core/measure';
 import { parseScene, SceneError, toVec, type Room, type Scene } from './core/scene';
@@ -4071,7 +4072,8 @@ function start(home: HomeEntry, scenes: readonly Scene[]): void {
 }
 
 // The address picks the home: ?home=apartment. Without it, the start
-// screen lists the homes to choose from.
+// screen lists the homes to choose from: the ones that ship, then ones made here.
+const HOMES: readonly HomeEntry[] = [...SHIPPED, ...customHomes()];
 const params = new URLSearchParams(window.location.search);
 // The Mac app opens straight on the home last open (Design D the first time); its list is at ?all.
 const lastHome = (): HomeEntry | undefined => {

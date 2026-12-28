@@ -7,7 +7,7 @@
 import { FLOOR_MATERIALS, WALL_MATERIALS } from '../core/scene';
 
 export interface ParamSpec {
-  type: 'string' | 'number' | 'integer' | 'boolean' | 'point' | 'size' | 'enum';
+  type: 'string' | 'number' | 'integer' | 'boolean' | 'point' | 'size' | 'enum' | 'floors';
   description: string;
   optional?: boolean;
   values?: readonly string[];
@@ -57,6 +57,13 @@ export const TOOLS: readonly ToolSpec[] = [
   { name: 'arrange_room', changes: true, description: 'Rearranges the pieces already in a room by interior design rules. Without `option`, lists the arrangements that work; with it, applies one.', params: { floor, room, option: { type: 'integer', optional: true, description: 'Number of the arrangement from the list.' } } },
   { name: 'fit_kitchen', changes: true, description: 'Fits a run of kitchen units along one wall of a room.', params: { floor, room, wall: edge } },
 
+  { name: 'build_home', changes: true, description: 'Makes a new home from a floor plan, usually one the owner attached as a picture, and opens it. Read the plan carefully first: every room with its name and corners, the dimensions written on it (convert feet and inches to metres: 1 ft = 0.3048 m), doors and windows. Corners go on the centre lines of the walls, so rooms side by side share an edge; the app draws the walls. x runs right along the page, y down it, 0,0 at the top left of the building. Missing a size? Scale it from one that is written. If it refuses, fix what it lists and call it again.', params: {
+    title: { type: 'string', description: 'A name for the home, such as "Plot 14 house".' },
+    units: { type: 'enum', values: ['ft', 'm', 'cm'], optional: true, description: 'How sizes are shown: the units the plan is drawn in.' },
+    front: { type: 'enum', values: ['north', 'east', 'south', 'west'], optional: true, description: 'Which way the bottom edge of the plan faces, if the plan has a north arrow or the owner says.' },
+    wall_thickness: { type: 'number', optional: true, description: 'Inside walls, metres. Default 0.115 (a half-brick wall); 0.23 for a full brick.' },
+    floors: { type: 'floors', description: 'The storeys from the ground up, each with its rooms, doors and windows.' },
+  } },
   { name: 'move_wall', changes: true, description: 'Moves one wall of a room. Positive makes the room bigger; the room behind gives up the same space. Refused if rooms would overlap, a room gets too small, or a door would fall off its wall.', params: { floor, room, wall: edge, distance: { type: 'number', description: 'Metres; positive pushes the wall out.' } } },
   { name: 'add_opening', changes: true, description: 'Adds a door or window to a wall.', params: { floor, room, wall: edge, type: { type: 'enum', values: ['door', 'window'], description: 'Door or window.' }, at: { type: 'number', description: 'Distance in metres from the wall\'s first corner to the middle of the opening.' } } },
   { name: 'change_opening', changes: true, description: 'Slides a door or window along its wall, or makes it wider or narrower.', params: { floor, opening: { type: 'string', description: 'Opening id from get_room.' }, offset: { type: 'number', optional: true, description: 'New distance in metres from the wall\'s first corner to its near side.' }, width: { type: 'number', optional: true, description: 'New width in metres.' } } },
