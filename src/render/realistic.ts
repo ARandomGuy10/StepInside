@@ -42,6 +42,14 @@ export class Realistic {
     this.maxPasses = options.maxPasses ?? 400;
   }
 
+  /**
+   * How much brighter than the fast picture's exposure to show the traced one. Traced
+   * light is true to life, and a room lit by its windows is many times darker than the
+   * garden; the fast picture's made-up fill hides that. A photographer opens up indoors,
+   * so the caller sets this above 1 inside a room.
+   */
+  brighten = 1;
+
   /** Something in the home, the light or what is shown has changed: trace it afresh. */
   invalidate(): void {
     this.stale = true;
@@ -87,7 +95,13 @@ export class Realistic {
     }
     const tracer = this.tracer!;
     tracer.pausePathTracing = tracer.samples >= this.maxPasses;
-    tracer.renderSample();
+    const exposure = this.renderer.toneMappingExposure;
+    this.renderer.toneMappingExposure = exposure * this.brighten;
+    try {
+      tracer.renderSample();
+    } finally {
+      this.renderer.toneMappingExposure = exposure;
+    }
     this.passes = Math.floor(tracer.samples);
     if (this.passes >= tracer.minSamples) this.preparing = false;
     return true;

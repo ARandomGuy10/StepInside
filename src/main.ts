@@ -2574,12 +2574,15 @@ function start(home: HomeEntry, scenes: readonly Scene[]): void {
     maxPasses: mac ? 1000 : 400,
     tracer: undefined as Realistic | undefined,
     wanted: false,
+    /** See Realistic.brighten. */
+    brighten: 1,
     get preparing(): boolean { return !this.tracer || this.tracer.preparing; },
     get passes(): number { return this.tracer?.passes ?? 0; },
     invalidate(): void { this.tracer?.invalidate(); },
     render(camera: THREE.Camera, time: number): boolean {
       if (!this.tracer) return false;
       this.tracer.on = this.on;
+      this.tracer.brighten = this.brighten;
       return this.tracer.render(camera, time);
     },
     fetch(): void {
@@ -3943,6 +3946,10 @@ function start(home: HomeEntry, scenes: readonly Scene[]): void {
   // exposure eases up on entering a room and back down on stepping outside.
   const OUTSIDE_EXPOSURE = renderer.toneMappingExposure;
   const INSIDE_EXPOSURE = OUTSIDE_EXPOSURE * 1.35;
+  // Traced light indoors needs a good deal more on top (see Realistic.brighten): measured on
+  // the main bedroom at noon, a traced picture averaged well under half the fast one's
+  // brightness; 4.5 times brings it level with a photograph of a white room.
+  const REALISTIC_INSIDE = 4.5;
   let exposure = OUTSIDE_EXPOSURE;
   let exposureAt = performance.now();
   // The light of the room being walked, measured (see render/roomlight.ts). It is measured
@@ -3982,6 +3989,7 @@ function start(home: HomeEntry, scenes: readonly Scene[]): void {
     // day the sun swamps that; at night a lamp-lit room would light the garden green, so
     // less of it is used.
     roomLight.use(inside ? 0.35 + 0.65 * daylight.day : 0);
+    realistic.brighten = inside ? REALISTIC_INSIDE : 1;
     const indoor = roomLight.tick(dt);
     // A dim room's measured light is too little to carry it alone (the measurement misses
     // light bouncing more than once), so there the made-up fill steps back less.
