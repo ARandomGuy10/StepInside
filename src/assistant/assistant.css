@@ -273,3 +273,60 @@
   opacity: 0.6;
   pointer-events: none;
 }
+
+/* Hold Space to talk: what the Mac hears, live, at the bottom of the view. */
+#talk {
+  position: fixed;
+  z-index: 8;
+  left: 50%;
+  bottom: 92px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: min(640px, calc(100vw - 40px));
+  padding: 10px 16px 10px 10px;
+  border-radius: 999px;
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: var(--panel-shadow);
+  font-size: 14px;
+  line-height: 1.35;
+}
+
+#talk[hidden] {
+  display: none;
+}
+
+#talk .talk-dot {
+  display: grid;
+  place-items: center;
+  flex: 0 0 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--line);
+  color: white;
+}
+
+#talk[data-state='listening'] .talk-dot {
+  animation: talk-pulse 0.9s ease-in-out infinite alternate;
+}
+
+#talk[data-state='thinking'] .talk-dot {
+  background: var(--panel-raised);
+}
+
+#talk[data-state='error'] .talk-dot {
+  background: var(--wrong-on-dug, #b3261e);
+}
+
+@keyframes talk-pulse {
+  from { box-shadow: 0 0 0 0 oklch(0.65 0.25 0 / 0.5); }
+  to { box-shadow: 0 0 0 8px oklch(0.65 0.25 0 / 0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #talk[data-state='listening'] .talk-dot {
+    animation: none;
+  }
+}

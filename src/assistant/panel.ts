@@ -15,6 +15,7 @@ import { icon } from '../ui/icons';
 import { runTool, type HomeState } from './tools';
 import { Attachments, openCamera, pictureOf, type Picture } from './pictures';
 import { OptionsStrip } from './options';
+import { connectVoice } from './voice';
 import './assistant.css';
 
 export interface AssistantHost {
@@ -38,11 +39,10 @@ export interface AssistantHost {
 }
 
 const IDEAS = [
+  'Give me three ideas for this room',
   'What isn\'t working in this room?',
   'Make the living room feel warmer',
-  'Restyle the whole house in Japandi',
   'Add a reading chair to the master bedroom',
-  'Which bedroom gets the most morning sun?',
 ];
 
 const INSTALL = 'curl -fsSL https://claude.ai/install.sh | bash';
@@ -164,7 +164,7 @@ export function connectAssistant(host: AssistantHost): void {
     const box = document.createElement('div');
     box.className = 'assistant-ideas';
     const lead = document.createElement('p');
-    lead.textContent = `Ask for a change to ${host.home.title} in your own words. Claude changes the home on screen; Undo, Keep and Discard work as usual.`;
+    lead.textContent = `Ask for a change to ${host.home.title} in your own words${bridge.voice ? ', or hold Space and say it as you walk around' : ''}. Attach a photo of a room you like to match it. Claude changes the home on screen; Undo, Keep and Discard work as usual.`;
     box.append(lead);
     for (const idea of IDEAS) {
       const b = document.createElement('button');
@@ -322,6 +322,23 @@ export function connectAssistant(host: AssistantHost): void {
     if (out.show) host.show(out.show.level, out.show.room);
     return { text: out.text, isError: out.isError };
   });
+
+  // ---- Talking: hold Space, speak, let go ----
+
+  const talk = connectVoice(bridge, {
+    heard: (text) => {
+      if (card.hidden) show(true);
+      // While Claude is still answering, the words wait in the box.
+      if (busy) {
+        input.value = text;
+        fit();
+      } else {
+        ask(text);
+      }
+    },
+    note: () => {},
+  });
+  if (talk) tools.append(talk.button);
 
   // ---- Controls ----
 

@@ -3,7 +3,7 @@
 //   node scripts/build.mjs             build everything
 //   node scripts/build.mjs --skip-web  reuse the last web build (quick restarts while working on the app)
 import { build } from 'esbuild';
-import { cpSync, existsSync, rmSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, rmSync, statSync } from 'node:fs';
 import { execSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -33,4 +33,21 @@ await Promise.all([
   }),
   build({ ...common, entryPoints: [join(root, 'src', 'preload.ts')], outfile: join(dist, 'preload.cjs'), format: 'cjs' }),
 ]);
+// The Swift helpers (hold-to-talk, Object Capture), with the Mac's own Swift compiler. Without the
+// Xcode command line tools the app still builds; those two features then say how to get them.
+if (process.platform === 'darwin') {
+  const out = join(dist, 'native');
+  mkdirSync(out, { recursive: true });
+  for (const [source, name] of [['listen.swift', 'stepinside-listen'], ['capture.swift', 'stepinside-capture']]) {
+    const from = join(root, 'native', source);
+    const to = join(out, name);
+    if (existsSync(to) && statSync(to).mtimeMs > statSync(from).mtimeMs) continue;
+    try {
+      execSync(`swiftc -O -o "${to}" "${from}"`, { stdio: 'inherit' });
+    } catch {
+      rmSync(to, { force: true });
+      console.warn(`Could not build ${name} (is xcode-select --install done?). The app works without it.`);
+    }
+  }
+}
 console.log(`Built the Mac app into ${dist}`);

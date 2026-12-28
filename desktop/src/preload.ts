@@ -39,6 +39,15 @@ contextBridge.exposeInMainWorld('stepInside', {
       toolHandler = handler;
     },
   },
+  voice: {
+    problem: () => ipcRenderer.invoke('voice:problem') as Promise<string | null>,
+    start: () => ipcRenderer.send('voice:start'),
+    stop: () => ipcRenderer.send('voice:stop'),
+    onEvent: (listener: (event: unknown) => void) => {
+      ipcRenderer.removeAllListeners('voice:event');
+      ipcRenderer.on('voice:event', (_e, event) => listener(event));
+    },
+  },
   saveFile: (name: string, data: ArrayBuffer | string) => ipcRenderer.invoke('app:save-file', name, data),
   reveal: (sub = '') => ipcRenderer.send('app:reveal', sub),
 });

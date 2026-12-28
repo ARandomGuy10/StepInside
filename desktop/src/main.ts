@@ -13,6 +13,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { cleanImages, createAssistant, type AssistantEvent, type ToolResult } from './assistant';
 import { claudeFinder } from './claude';
 import { createStore } from './store';
+import { createVoice, type VoiceEvent } from './native';
 
 const here = join(fileURLToPath(import.meta.url), '..'); // dist/, next to web/ and preload.cjs
 const web = join(here, 'web');
@@ -71,6 +72,16 @@ const assistant = createAssistant({
 ipcMain.handle('assistant:status', (_e, refresh: boolean) => claude.status(!!refresh));
 ipcMain.on('assistant:send', (_e, text: string, context: string, images: unknown) => void assistant.send(String(text), String(context), cleanImages(images)));
 ipcMain.on('assistant:stop', () => assistant.stop());
+
+// ---- Hold-to-talk ----
+
+const voice = createVoice(here, (e: VoiceEvent) => {
+  if (win && !win.isDestroyed()) win.webContents.send('voice:event', e);
+});
+ipcMain.handle('voice:problem', () => voice.problem());
+ipcMain.on('voice:start', () => voice.start());
+ipcMain.on('voice:stop', () => voice.stop());
+app.on('will-quit', () => voice.quit());
 ipcMain.on('assistant:reset', () => assistant.reset());
 
 // ---- Files ----

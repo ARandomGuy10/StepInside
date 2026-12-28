@@ -1783,6 +1783,7 @@ function start(home: HomeEntry, scenes: readonly Scene[]): void {
       ['Page Up / Down', 'Floor above or below'],
       ['G', 'Tour'],
       ...(mac ? [['⌘  K', 'Ask Claude'] as [string, string]] : []),
+      ...(mac?.voice ? [['Hold Space', 'Say it to Claude'] as [string, string]] : []),
     ]],
     ['Looking around', [
       ['Q  E', 'Turn left or right'],

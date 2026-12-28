@@ -13,6 +13,13 @@ export type AssistantEvent =
   | { type: 'done'; error?: string }
   | { type: 'status'; text: string };
 
+/** What the Mac heard while the Talk key is held. */
+export type VoiceEvent =
+  | { type: 'listening' }
+  | { type: 'partial'; text: string }
+  | { type: 'final'; text: string }
+  | { type: 'error'; message: string; denied?: boolean };
+
 /** A tool call from Claude, carried out by the page on the home on screen. */
 export interface ToolCall {
   name: string;
@@ -60,6 +67,14 @@ export interface MacBridge {
     onEvent(listener: (event: AssistantEvent) => void): void;
     /** The page carries out Claude's tool calls; the app waits for the answer. */
     onToolCall(handler: (call: ToolCall) => Promise<ToolResult>): void;
+  };
+  /** Hold-to-talk, with the Mac's speech recognition. Missing in older builds of the app. */
+  voice?: {
+    /** Why talking can't work here, or null when it can. */
+    problem(): Promise<string | null>;
+    start(): void;
+    stop(): void;
+    onEvent(listener: (event: VoiceEvent) => void): void;
   };
   /** Saves a file into the Step Inside folder and returns where it went, or null. */
   saveFile(name: string, data: ArrayBuffer | string): Promise<string | null>;

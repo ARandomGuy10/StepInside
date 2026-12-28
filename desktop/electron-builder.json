@@ -26,5 +26,8 @@
     "title": "${productName} ${version}"
   },
   "publish": null,
-  "npmRebuild": false
+  "npmRebuild": false,
+  "asarUnpack": [
+    "dist/native/**"
+  ]
 }
