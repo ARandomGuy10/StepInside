@@ -5,7 +5,7 @@
 // homes and settings kept as files (store.ts), pictures and layout files saved straight into
 // ~/Documents/Step Inside, and Claude, run on the Claude Code installed on this Mac (assistant.ts).
 // The page reaches these through preload.ts; src/mac.ts is the page's side.
-import { app, BrowserWindow, ipcMain, Menu, net, protocol, session, shell, type MenuItemConstructorOptions } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu, net, protocol, session, shell, type MenuItemConstructorOptions } from 'electron';
 import { existsSync, mkdirSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
 import { basename, extname, join, normalize, sep } from 'node:path';
@@ -13,7 +13,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { cleanImages, createAssistant, type AssistantEvent, type ToolResult } from './assistant';
 import { claudeFinder } from './claude';
 import { createStore } from './store';
-import { createVoice, type VoiceEvent } from './native';
+import { createCapture, createVoice, type CaptureEvent, type VoiceEvent } from './native';
 
 const here = join(fileURLToPath(import.meta.url), '..'); // dist/, next to web/ and preload.cjs
 const web = join(here, 'web');
@@ -82,6 +82,25 @@ ipcMain.handle('voice:problem', () => voice.problem());
 ipcMain.on('voice:start', () => voice.start());
 ipcMain.on('voice:stop', () => voice.stop());
 app.on('will-quit', () => voice.quit());
+
+// ---- A real piece of furniture from photos (Object Capture) ----
+
+const captures = join(folder, 'Captures');
+const capture = createCapture(here, captures, (e: CaptureEvent) => {
+  if (win && !win.isDestroyed()) win.webContents.send('capture:event', e);
+});
+ipcMain.handle('capture:problem', () => capture.problem());
+ipcMain.handle('capture:pick', async () => {
+  const options = { title: 'The folder of photos of your piece', buttonLabel: 'Make the piece', properties: ['openDirectory' as const] };
+  const r = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options);
+  return r.canceled ? null : (r.filePaths[0] ?? null);
+});
+ipcMain.on('capture:start', (_e, dir: string) => {
+  mkdirSync(captures, { recursive: true });
+  capture.start(String(dir));
+});
+ipcMain.on('capture:stop', () => capture.stop());
+app.on('will-quit', () => capture.stop());
 ipcMain.on('assistant:reset', () => assistant.reset());
 
 // ---- Files ----
@@ -172,6 +191,12 @@ function serveApp(): void {
     if (path === '/' || path === '') path = '/studio.html';
     // The website's own pages (landing, sign-up, account) aren't part of the app.
     if (/^\/(index|signup|login|account|request)\.html$/.test(path)) path = '/studio.html';
+    // Pieces made from photos live in Documents › Step Inside › Captures.
+    const made = /^\/captures\/(capture-[a-z0-9]+\.usdz)$/.exec(path);
+    if (made) {
+      const model = join(folder, 'Captures', made[1]);
+      return existsSync(model) ? net.fetch(pathToFileURL(model).toString()) : new Response('Not found', { status: 404 });
+    }
     const file = normalize(join(web, path));
     if (!file.startsWith(web + sep) || !existsSync(file)) return new Response('Not found', { status: 404 });
     return net.fetch(pathToFileURL(file).toString());

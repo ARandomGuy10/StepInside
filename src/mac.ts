@@ -20,6 +20,12 @@ export type VoiceEvent =
   | { type: 'final'; text: string }
   | { type: 'error'; message: string; denied?: boolean };
 
+/** How making a piece from photos is going. `size` is the model's own, in metres when the photos had depth. */
+export type CaptureEvent =
+  | { type: 'progress'; fraction: number }
+  | { type: 'done'; id: string; size: [number, number, number] }
+  | { type: 'error'; message: string };
+
 /** A tool call from Claude, carried out by the page on the home on screen. */
 export interface ToolCall {
   name: string;
@@ -75,6 +81,16 @@ export interface MacBridge {
     start(): void;
     stop(): void;
     onEvent(listener: (event: VoiceEvent) => void): void;
+  };
+  /** Object Capture: a 3D model of a real piece from photos of it. Missing in older builds of the app. */
+  capture?: {
+    /** Why it can't work on this Mac, or null when it can. */
+    problem(): Promise<string | null>;
+    /** Asks for the folder of photos; null if the owner cancels. */
+    pick(): Promise<string | null>;
+    start(folder: string): void;
+    stop(): void;
+    onEvent(listener: (event: CaptureEvent) => void): void;
   };
   /** Saves a file into the Step Inside folder and returns where it went, or null. */
   saveFile(name: string, data: ArrayBuffer | string): Promise<string | null>;

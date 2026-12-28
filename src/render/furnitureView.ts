@@ -138,6 +138,8 @@ export class FurnitureView {
     if (!pending) {
       pending = (async () => {
         try {
+          // A piece made from the owner's photos (Object Capture in the Mac app) is a USDZ file.
+          if (name.startsWith('capture-')) return await loadCapture(name);
           const response = await fetch(`${import.meta.env.BASE_URL}models/${name}.glb`);
           if (!response.ok) return null;
           const bytes = await response.arrayBuffer();
@@ -153,6 +155,15 @@ export class FurnitureView {
     }
     return pending;
   }
+}
+
+/** A model made from photos: Documents › Step Inside › Captures › <name>.usdz, served by the Mac app. */
+async function loadCapture(name: string): Promise<THREE.Object3D | null> {
+  const response = await fetch(`${import.meta.env.BASE_URL}captures/${name}.usdz`);
+  if (!response.ok) return null;
+  const bytes = await response.arrayBuffer();
+  const { USDLoader } = await import('three/addons/loaders/USDLoader.js');
+  return new Promise((resolve) => new USDLoader().parse(bytes, '', (group) => resolve(group), () => resolve(null)));
 }
 
 function castShadows(object: THREE.Object3D): void {

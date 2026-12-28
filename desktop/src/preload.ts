@@ -48,6 +48,16 @@ contextBridge.exposeInMainWorld('stepInside', {
       ipcRenderer.on('voice:event', (_e, event) => listener(event));
     },
   },
+  capture: {
+    problem: () => ipcRenderer.invoke('capture:problem') as Promise<string | null>,
+    pick: () => ipcRenderer.invoke('capture:pick') as Promise<string | null>,
+    start: (folder: string) => ipcRenderer.send('capture:start', folder),
+    stop: () => ipcRenderer.send('capture:stop'),
+    onEvent: (listener: (event: unknown) => void) => {
+      ipcRenderer.removeAllListeners('capture:event');
+      ipcRenderer.on('capture:event', (_e, event) => listener(event));
+    },
+  },
   saveFile: (name: string, data: ArrayBuffer | string) => ipcRenderer.invoke('app:save-file', name, data),
   reveal: (sub = '') => ipcRenderer.send('app:reveal', sub),
 });

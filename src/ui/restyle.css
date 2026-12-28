@@ -60,3 +60,66 @@
 #panel #catalogue.swapping .cat-card.same-shelf {
   box-shadow: inset 0 0 0 2px var(--lime);
 }
+
+/* Your own piece from photos. */
+#panel #btn-capture {
+  width: 100%;
+  justify-content: flex-start;
+  margin: 0 0 8px;
+}
+
+#capture-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0 0 10px;
+  padding: 10px;
+  border: 1px solid var(--panel-line);
+  border-radius: 6px;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+#capture-box[hidden] {
+  display: none;
+}
+
+#capture-box p,
+#capture-box ol {
+  margin: 0;
+}
+
+#capture-box ol {
+  padding-left: 18px;
+}
+
+#capture-box .error {
+  color: var(--wrong-on-dug, #e5484d);
+}
+
+#capture-box progress {
+  width: 100%;
+  accent-color: var(--lime);
+}
+
+#capture-box label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+#capture-box input {
+  min-height: 28px;
+  padding: 4px 8px;
+  border: 1px solid var(--panel-edge);
+  border-radius: 4px;
+  background: oklch(0.2 0.008 70);
+  color: inherit;
+  font: inherit;
+}
+
+#capture-box .row {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}

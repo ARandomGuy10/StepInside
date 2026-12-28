@@ -88,3 +88,57 @@ export function createVoice(here: string, emit: (e: VoiceEvent) => void) {
     },
   };
 }
+
+export type CaptureEvent =
+  | { type: 'progress'; fraction: number }
+  | { type: 'done'; id: string; size: [number, number, number] }
+  | { type: 'error'; message: string };
+
+/**
+ * Object Capture: photos of a real piece, all round it, into a 3D model.
+ * One at a time; the model goes into ~/Documents/Step Inside/Captures/<id>.usdz.
+ */
+export function createCapture(here: string, captures: string, emit: (e: CaptureEvent) => void) {
+  const NAME = 'stepinside-capture';
+  let child: ChildProcessWithoutNullStreams | null = null;
+  return {
+    problem: (): string | null => helperProblem(here, NAME, 'Making a piece from photos'),
+    start(folder: string): void {
+      const p = helperProblem(here, NAME, 'Making a piece from photos');
+      if (p) return emit({ type: 'error', message: p });
+      if (child) return emit({ type: 'error', message: 'A piece is already being made. Wait for it, or stop it first.' });
+      const id = `capture-${Date.now().toString(36)}`;
+      const out = join(captures, `${id}.usdz`);
+      let finished = false;
+      const c = spawn(helperPath(here, NAME), [folder, out], { stdio: ['pipe', 'pipe', 'pipe'] });
+      child = c;
+      createInterface({ input: c.stdout }).on('line', (line) => {
+        try {
+          const e = JSON.parse(line) as { type: string; fraction?: number; size?: number[]; message?: string };
+          if (e.type === 'progress') emit({ type: 'progress', fraction: Number(e.fraction) || 0 });
+          else if (e.type === 'done') {
+            finished = true;
+            const [w, h, d] = (e.size ?? []).map(Number);
+            emit({ type: 'done', id, size: [w || 1, h || 1, d || 1] });
+          } else if (e.type === 'error') {
+            finished = true;
+            emit({ type: 'error', message: String(e.message) });
+          }
+        } catch {
+          // not a line meant for us
+        }
+      });
+      c.stderr.on('data', () => {});
+      c.on('exit', () => {
+        if (child === c) child = null;
+        if (!finished) emit({ type: 'error', message: 'Making the piece stopped before it finished.' });
+      });
+      c.on('error', (error) => emit({ type: 'error', message: `Could not start: ${error.message}` }));
+    },
+    stop(): void {
+      child?.stdin.end();
+      child?.kill();
+      child = null;
+    },
+  };
+}

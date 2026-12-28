@@ -14,6 +14,7 @@ import { TourPlayer } from './render/tourPlayer';
 import { History } from './core/history';
 import { HOMES as SHIPPED, type HomeEntry, type StairEntry } from './homes';
 import { customHomes } from './customHomes';
+import { connectCapture } from './ui/capture';
 import { loadLayout, saveLayout } from './core/layout';
 import { formatLength, formatSize, roomSize, UNITS, type Units } from './core/measure';
 import { parseScene, SceneError, toVec, type Room, type Scene } from './core/scene';
@@ -3738,6 +3739,18 @@ function start(home: HomeEntry, scenes: readonly Scene[]): void {
     panel.toast(`Kept: ${item.name}. It is under My pieces, ready to add to any room.`);
   });
   drawMine();
+  // In the Mac app: a real piece from photos joins My pieces and goes into the room.
+  if (mac) {
+    connectCapture(mac, {
+      units: () => units,
+      use: (item) => {
+        mine.push(item);
+        keepMine();
+        addItem(item);
+        panel.toast(`${item.name} is in My pieces. Drag it where it goes; Turn if it faces the wrong way.`);
+      },
+    });
+  }
 
   afterRefresh = () => {
     labelLights();
