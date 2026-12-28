@@ -23,6 +23,8 @@ export interface Daylight {
    * a room whose own light has been measured, see roomlight.ts: most of it goes).
    */
   setIndoor(amount: number): void;
+  /** How much daylight there is: 0 at night, 1 in full day. */
+  readonly day: number;
 }
 
 export function addLighting(
@@ -45,6 +47,7 @@ export function addLighting(
   let fillStrength = 0.73;
   let lastSun: [number, number] = [scene.sun.azimuthDeg, scene.sun.elevationDeg];
   let indoor = 0;
+  let daylightNow = 1;
   new HDRLoader().load(
     `${import.meta.env.BASE_URL}env/garden.hdr`,
     (hdr) => {
@@ -159,6 +162,7 @@ export function addLighting(
 
     // 0 at night, 1 in full day; the sun warms and dims as it gets low.
     const day = THREE.MathUtils.smoothstep(elevationDeg, -6, 12);
+    daylightNow = day;
     // Outdoor lamps come up as the light goes.
     setNight(1 - THREE.MathUtils.smoothstep(elevationDeg, -4, 8));
     const warm = 1 - THREE.MathUtils.smoothstep(elevationDeg, 2, 25);
@@ -190,7 +194,13 @@ export function addLighting(
     indoor = amount;
     setSun(...lastSun);
   }
-  return { setSun, setIndoor };
+  return {
+    setSun,
+    setIndoor,
+    get day() {
+      return daylightNow;
+    },
+  };
 }
 
 /** The lamps of one storey, as a group to place at that storey's height. */
@@ -218,6 +228,7 @@ function buildLamp(light: Light, ceiling: number): THREE.Group {
       ? new THREE.SpotLight(light.color, light.intensity * 1.6, 9, THREE.MathUtils.degToRad(65), 0.9, 2)
       : new THREE.PointLight(light.color, light.intensity, 9, 2);
   bulb.userData.intensity = bulb.intensity;
+  bulb.userData.color = new THREE.Color(light.color);
   bulb.position.y = Math.min(light.height, ceiling - 0.15) - (style === 'spot' ? 0 : 0.2);
   if (bulb instanceof THREE.SpotLight) {
     bulb.position.y = ceiling - 0.03;
@@ -272,6 +283,19 @@ function buildLamp(light: Light, ceiling: number): THREE.Group {
   }
   return group;
 }
+
+/**
+ * Lamps look warm against daylight only a little: eyes, and cameras, balance to the light
+ * that fills the room. By day a 3000 K bulb's colour mostly gives way to white, or every
+ * room with a lamp on turns peach; at night its full warmth comes back.
+ */
+export function balanceLamps(lamps: THREE.Group, day: number): void {
+  lamps.traverse((o) => {
+    const light = o as THREE.Light;
+    if (light.isLight && o.userData.color) light.color.copy(o.userData.color).lerp(WHITE, 0.7 * day);
+  });
+}
+const WHITE = new THREE.Color(1, 1, 1);
 
 /** Switches the lamps of a storey on or off, one by one: `isOn` is asked for each light's id. */
 export function switchLamps(lamps: THREE.Group, isOn: (id: string) => boolean): void {

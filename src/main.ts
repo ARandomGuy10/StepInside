@@ -22,7 +22,7 @@ import type { Segment } from './core/collision';
 import { buildWalls } from './core/walls';
 import { FirstPersonControls } from './render/firstPerson';
 import { FurnitureView } from './render/furnitureView';
-import { addLighting, buildLamps, switchLamps, type Daylight } from './render/lighting';
+import { addLighting, balanceLamps, buildLamps, switchLamps, type Daylight } from './render/lighting';
 import { RoomLight } from './render/roomlight';
 import { clockText, sunPosition, sunTimes, type Place } from './core/sun';
 import { applyShellColors, buildShell } from './render/sceneMesh';
@@ -3942,7 +3942,7 @@ function start(home: HomeEntry, scenes: readonly Scene[]): void {
   // With one exposure for both, rooms look grey and dim next to the garden. So the walker's
   // exposure eases up on entering a room and back down on stepping outside.
   const OUTSIDE_EXPOSURE = renderer.toneMappingExposure;
-  const INSIDE_EXPOSURE = OUTSIDE_EXPOSURE * 1.35;
+  const INSIDE_EXPOSURE = OUTSIDE_EXPOSURE * 1.25;
   let exposure = OUTSIDE_EXPOSURE;
   let exposureAt = performance.now();
   // The light of the room being walked, measured (see render/roomlight.ts). It is measured
@@ -3950,6 +3950,7 @@ function start(home: HomeEntry, scenes: readonly Scene[]): void {
   // moves and lamps are switched.
   const roomLight = new RoomLight(renderer, world);
   let measuredRoom = '';
+  let balancedFor = -1;
   let measuredAt = 0;
   everyFrame.push(() => {
     let target = OUTSIDE_EXPOSURE;
@@ -3980,6 +3981,10 @@ function start(home: HomeEntry, scenes: readonly Scene[]): void {
     roomLight.use(inside ? 1 : 0);
     const indoor = roomLight.tick(dt);
     daylight.setIndoor(indoor);
+    if (daylight.day !== balancedFor) {
+      balancedFor = daylight.day;
+      for (const l of levels) balanceLamps(l.lamps, balancedFor);
+    }
     if (renderer.toneMappingExposure !== exposure) {
       renderer.toneMappingExposure = exposure;
       realistic.invalidate();
@@ -4081,7 +4086,7 @@ function start(home: HomeEntry, scenes: readonly Scene[]): void {
   if (mac) keep.setItem('stepinside.lastHome', home.id);
 
   // Handy in the browser console, and used by the automated screenshots.
-  Object.assign(window, { walkthrough: { renderer, setMode, editPiece, setLevel, history, camera, controls, world, setTopView, setOrbit, orbit, goTo, planCamera: plan.camera, topCamera: topView.camera, startTour, stopTour, currentView, showView, plan, marker: topView.marker } });
+  Object.assign(window, { walkthrough: { renderer, roomLight, setMode, editPiece, setLevel, history, camera, controls, world, setTopView, setOrbit, orbit, goTo, planCamera: plan.camera, topCamera: topView.camera, startTour, stopTour, currentView, showView, plan, marker: topView.marker } });
 }
 
 // The address picks the home: ?home=apartment. Without it, the start

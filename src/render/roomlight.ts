@@ -28,6 +28,8 @@ export class RoomLight {
   private strength = 0;
   private wanted = 0;
   private busy = false;
+  /** How bright the room is on average: the brightness of the measured light, all round. */
+  brightness = 0;
 
   constructor(
     private readonly renderer: THREE.WebGLRenderer,
@@ -58,6 +60,8 @@ export class RoomLight {
     try {
       const measured = await LightProbeGenerator.fromCubeRenderTarget(this.renderer, this.cube);
       this.target.copy(measured.sh);
+      const average = measured.sh.coefficients[0];
+      this.brightness = 0.2126 * average.x + 0.7152 * average.y + 0.0722 * average.z;
       // A tiny picture overstates colour: one warm lamp or an oak floor fills much of it,
       // and the room turns peach. Eyes also correct for the colour of light. So the
       // measured light keeps its brightness everywhere but only part of its colour.
