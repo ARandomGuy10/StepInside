@@ -30,7 +30,7 @@ guard args.count >= 3 else { fail("Usage: stepinside-capture <folder of photos> 
 let input = URL(fileURLWithPath: args[1], isDirectory: true)
 let output = URL(fileURLWithPath: args[2])
 
-if !PhotogrammetrySession.isSupported {
+if #available(macOS 14.0, *), !PhotogrammetrySession.isSupported {
   fail("This Mac can't make models from photos: Object Capture needs Apple silicon, or a graphics card with at least 4 GB and ray tracing.")
 }
 
